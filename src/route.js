@@ -1,5 +1,5 @@
 function eventCard(kind){
- s.lastCard=kind;const sign=Math.random()<.5?-1:1;if(evolvedEvent(kind,sign))return;
+ const sign=Math.random()<.5?-1:1;if(evolvedEvent(kind,sign))return;
  if(kind==='rock'){
    rockfall();if(s.trip>=2)s.aftershock=s.time+1.58;
    if(s.chapter===0)msg(s.trip>=2?'Двойной обвал':'Обвал! Уйди из круга',1.25);
@@ -17,50 +17,66 @@ function eventCard(kind){
  if(kind==='relay'){s.radio={count:0};for(let i=0;i<3;i++)s.actors.push({type:'battery',x:sign*[-.47,0,.49][i],z:.31-i*.15});msg('Депо без связи. Собери 3 батареи',2.8);return}
  s.actors.push({type:'gate',x:0,z:.15,gap:Math.floor(Math.random()*3)-1});msg('Блокпост')
 }
-const chapters=[
- {name:'Периметр',sky:'land',pace:.165,roster:['walker','walker','runner','hound'],events:[[4.8,'ramp'],[9.2,'rock'],[11,'ambush'],[14,'medic'],[16.1,'pincer']]},
- {name:'Споровая низина',sky:'marsh',pace:.162,roster:['spore','spore','hound','walker'],events:[[1,'spores'],[3.5,'rock'],[6,'relay'],[9.6,'pack'],[13,'choir']]},
- {name:'Эвакуация',sky:'depot',pace:.169,roster:['walker','runner','siren'],events:[[.6,'convoy']]},
- {name:'Грозовой фронт',sky:'bridge',pace:.18,roster:['brute','spore','runner','hound'],events:[[1,'drone'],[4,'bloom'],[6,'storm'],[9,'medic'],[11,'rock'],[13,'ramp']]},
- {name:'Подстанция',sky:'station',pace:.146,roster:['spore','brute'],events:[[2.2,'warden']]},
- {name:'Последний эфир',sky:'haven',pace:.17,roster:[],events:[]}
+// Chapter numbers identify encounters. The fork chooses their order, independently of scenery.
+const roadPace=[.185,.18,.175,.195,.16,.19];
+const openings=[
+ {name:'Периметр',sky:'land',call:'Бери трамплин или ищи пролом',roster:['walker','runner','hound'],events:[[.1,'ramp'],[2.5,'pincer'],[4.4,'rock']]},
+ {name:'Заражённая пойма',sky:'marsh',call:'Не наступай в слизь',roster:['spore','hound','walker'],events:[[.1,'bloom'],[2.7,'ambush'],[4.3,'pack']]},
+ {name:'Железный пояс',sky:'station',call:'Дождись рывка панцирника',roster:['plate','runner','walker'],events:[[.1,'armour'],[2.8,'drone'],[4.3,'pincer']]},
+ {name:'Мёртвый меридиан',sky:'bridge',call:'Гроза идёт за тобой',roster:['needle','runner','brute'],events:[[.1,'storm'],[2.2,'pack'],[4.4,'rock']]}
 ];
-const laterRoads=[
- [
- {name:'Заражённая пойма',sky:'marsh',roster:['sac','needle','runner','spore'],events:[[1,'bloom'],[5,'drone'],[9,'pincer'],[13,'relay'],[16,'medic']]},
- {name:'Разлом',sky:'land',roster:['needle','spore','hound'],events:[[1,'pack'],[5,'rock'],[9,'borer']]},
- {name:'Карантинный коридор',sky:'depot',roster:['needle','runner','walker'],events:[[.6,'convoy']]},
- {name:'Инкубатор',sky:'marsh',roster:['sac','sac','brute','needle'],events:[[1,'bloom'],[5,'ambush'],[9,'medic'],[13,'pack']]},
- {name:'Гнездо Хора',sky:'station',roster:['sac','siren'],events:[[2,'choir']]}
- ],[
- {name:'Железный пояс',sky:'station',roster:['plate','needle','brute','runner'],events:[[1,'armour'],[5,'ramp'],[9,'drone'],[13,'rock'],[16,'medic']]},
- {name:'Литейная',sky:'depot',roster:['plate','needle','spore'],events:[[1,'pack'],[5,'ambush'],[9,'warden']]},
- {name:'Бронеколонна',sky:'bridge',roster:['plate','runner','hound'],events:[[.6,'convoy']]},
- {name:'Карьер',sky:'land',roster:['plate','needle','sac','siren'],events:[[1,'rock'],[5,'armour'],[9,'medic'],[13,'ramp']]},
- {name:'Глубокая шахта',sky:'station',roster:['sac','plate'],events:[[2,'borer']]}
- ],[
- {name:'Мёртвый меридиан',sky:'bridge',roster:['plate','sac','needle','runner'],events:[[1,'pack'],[4,'drone'],[8,'bloom'],[12,'armour'],[16,'medic']]},
- {name:'Радиомогильник',sky:'station',roster:['needle','plate','siren'],events:[[1,'relay'],[6,'rock'],[10,'choir']]},
- {name:'Чёрный конвой',sky:'depot',roster:['sac','plate','needle'],events:[[.6,'convoy']]},
- {name:'Пепельная дельта',sky:'marsh',roster:['sac','plate','needle','spore'],events:[[1,'bloom'],[5,'ramp'],[9,'medic'],[13,'armour']]},
- {name:'Перегруженная сеть',sky:'station',roster:['plate','brute'],events:[[2,'warden']]}
- ]
+const nests=[
+ {name:'Гнездо Хора',sky:'marsh',roster:['spore','siren'],boss:'choir',lead:'spores'},
+ {name:'Подстанция',sky:'station',roster:['brute','runner'],boss:'warden',lead:'ambush'},
+ {name:'Разлом',sky:'land',roster:['hound','needle'],boss:'borer',lead:'pack'}
 ];
-function region(i){
- if(s.trip===1||i===5)return chapters[i];
- if(s.trip<=4)return laterRoads[s.trip-2][i];
- // In the deep zone, entrances, nests and escort roads are selected independently.
- const depth=s.trip-5,gate=(depth+1)%3,nest=(2*depth+Math.floor(depth/3)+1)%3;
- const exit=(nest+Math.floor(depth/2)%2)%3;
- const layout=[gate,nest,(gate+1+Math.floor(depth/3))%3,(gate+2+Math.floor(depth/2))%3,exit];
- // A nest and its exit should always have different bosses.
- const final=layout[4],midBoss=laterRoads[nest][1].events.slice(-1)[0][1];
- if(i===4&&laterRoads[final][4].events.slice(-1)[0][1]===midBoss)return laterRoads[(final+1)%3][4];
- return laterRoads[layout[i]][i]
+const escorts=[
+ {name:'Эвакуация',sky:'depot',roster:['walker','runner','siren']},
+ {name:'Карантинный коридор',sky:'bridge',roster:['spore','runner','hound']},
+ {name:'Чёрный конвой',sky:'depot',roster:['sac','hound','needle']}
+];
+const crossings=[
+ {name:'Грозовой фронт',sky:'bridge',roster:['brute','spore','runner','hound'],events:[[.3,'drone'],[2.8,'bloom'],[5,'storm'],[7.2,'ramp']]},
+ {name:'Инкубатор',sky:'marsh',roster:['sac','brute','needle'],events:[[.3,'bloom'],[2.8,'relay'],[6.1,'pack'],[8,'rock']]},
+ {name:'Карьер',sky:'land',roster:['plate','needle','siren'],events:[[.3,'rock'],[2.6,'armour'],[5.4,'medic'],[7.5,'ambush']]}
+];
+const dispatches=[
+ '«Приём. Ни одна машина не вышла на связь. Я оставлю маяк включённым».',
+ '«Вижу одни фары. Открывайте ворота. Остальных будем ждать до рассвета».',
+ '«Обе бригады на месте. Третья машина ещё в пути. Не гасите огни».',
+ '«Все три бригады дома. Патруль, ты последний. Дорога свободна».'
+];
+const bossNames={choir:'ХОР',warden:'СТОРОЖ',borer:'БУР'};
+const pick=items=>items[Math.floor(Math.random()*items.length)];
+// Keep the bag across restarts and page reloads. Storage may be disabled in file viewers.
+let rotations={};
+try{
+ const saved=JSON.parse(localStorage.getItem('trassa17-routes'));
+ if(saved&&typeof saved==='object')rotations=saved
+}catch{}
+function drawRoute(key,items){
+ const previous=rotations[key],all=items.map((_,i)=>i);
+ const pool=Array.isArray(previous?.remaining)?all.filter(i=>previous.remaining.includes(i)):[];
+ if(!pool.length)pool.push(...all);
+ const options=pool.filter(i=>i!==previous?.last),last=pick(options.length?options:pool);
+ rotations[key]={last,remaining:pool.filter(i=>i!==last)};
+ try{localStorage.setItem('trassa17-routes',JSON.stringify(rotations))}catch{}
+ return items[last]
 }
+function planTrip(){
+ const start=drawRoute('start',openings),mid=drawRoute('mid',nests);
+ const end=pick(nests.filter(n=>n!==mid)),road=pick(crossings.filter(r=>r.sky!==end.sky));
+ const van=pick(escorts),lead=pick([mid.lead,'pincer','rock']);
+ s.route={order:[0,1,2,3,4,5],stages:[
+   start,{...mid,events:[[.32,lead],[4.6,mid.boss]]},
+   {...van,events:[[.5,'convoy']]},road,{...end,events:[[1.3,end.boss]]},
+   {name:'Последний эфир',sky:'haven',roster:[],events:[]}
+ ]}
+}
+function region(i){return s.route.stages[i]}
 function pressure(){
- const sectors=(s.trip-1)*5+Math.min(4,s.chapter);
- return 1+.72*(1-Math.exp(-sectors/12))+.055*Math.log1p(sectors)
+ const sectors=(s.trip-1)*5+Math.min(4,s.route.order.indexOf(s.chapter));
+ return 1.14+.92*(1-Math.exp(-sectors/12))+.055*Math.log1p(sectors)
 }
 function evolvedEvent(kind,side){
  switch(kind){
@@ -72,35 +88,62 @@ function evolvedEvent(kind,side){
 }
 
 function enterChapter(i){
- s.prevSky=region(s.chapter).sky;s.chapter=i;s.local=0;s.eventIndex=0;s.aftershock=0;s.reinforceAt=0;s.wave=i+1;s.radio=null;
- s.spawn=i===5?1e6:2;s.hazards.length=0;
+ s.prevSky=region(s.chapter).sky;s.chapter=i;s.local=0;s.eventIndex=0;s.aftershock=0;s.reinforceAt=0;s.watchTime=0;s.radio=null;
+ s.spawn=i===5?1e6:.62;s.hazards.length=0;
  if(i===5){s.actors=s.actors.filter(e=>e.type==='van');s.box=1e6;s.surge=3.5;s.shake=.23}
- msg(region(i).name,i===5?2.8:1.55)
+ const radio=s.trip===1?'«Первый пост на связи. Осталось два»':'«Второй на связи. Остался один пост»';
+ msg(i===5&&s.trip<3?radio:region(i).name,i===5?2.6:1.55)
 }
 
 function director(dt){
  s.local+=dt;
- if(s.trip>=4&&s.chapter!==2&&s.chapter<4&&!s.elite&&s.local>=(s.reinforceAt||6.6)){
-   s.reinforceAt=s.local+Math.max(4.4,8-.35*(s.trip-4));
-   spawn(['plate','sac','needle'][(s.trip+s.chapter+Math.floor(s.local))%3],s.x>.1?-.82:.82,-.38)
- }
- if(s.aftershock&&s.time>=s.aftershock){s.aftershock=0;rockfall()}
- if(s.trip>1&&s.chapter>0&&s.chapter<4&&!s.convoy&&!s.elite){s.nextStorm=(s.nextStorm||9)-dt;if(s.nextStorm<=0){if(!s.hazards.length)callStorm(s.x);s.nextStorm=Math.max(5.5,9-.5*s.trip)}}
  const i=s.chapter,ch=region(i);
+ if(s.aftershock&&s.time>=s.aftershock){s.aftershock=0;rockfall()}
  while(s.eventIndex<ch.events.length&&ch.events[s.eventIndex][0]<=s.local){
- const kind=ch.events[s.eventIndex++][1];
- if(['choir','warden','borer'].includes(kind))spawnElite(kind);
- else if(kind==='spores'){spawn('spore',-.36,.22);spawn('spore',.51,.06);msg('Споры лопаются. Обходи слизь',2.4)}
- else if(kind==='storm'){callStorm(.65);msg('Разряды бьют по отмеченным полосам')}
- else eventCard(kind)
+   const kind=ch.events[s.eventIndex++][1];
+   if(bossNames[kind])spawnElite(kind);
+   else if(kind==='spores'){spawn('spore',-.36,.22);spawn('spore',.51,.06);msg('Споры лопаются. Обходи слизь',2)}
+   else if(kind==='storm'){callStorm(s.x);msg('Разряды бьют по отмеченным полосам')}
+   else eventCard(kind);
+   if(i===0&&s.eventIndex===1)msg(ch.call,1.9)
  }
- if(i===0&&s.local>=18)enterChapter(1);
- else if(i===1&&s.choirDone&&s.time-s.choirDone>1.3)enterChapter(2);
- else if(i===2&&s.vanFinished&&s.time-s.vanFinished>3.6)enterChapter(3);
- else if(i===3&&s.local>=19)enterChapter(4);
- else if(i===4&&s.finalClear&&s.time-s.finalClear>1.1)enterChapter(5);
- else if(i===5&&s.local>3.7){
-   saveBest();s.trip++;s.choirDone=0;s.vanFinished=0;s.finalClear=0;s.nextStorm=8;s.box=2.8;
-   enterChapter(0);msg('Рубеж '+s.trip+' · '+region(0).name,2.4)
+ if(i===0&&s.local>=6.5){
+   s.fork??={};s.fork.left=Math.max(0,9.5-s.local);
+   if(s.fork.left===0){
+     if(s.x>=0){
+       s.route.order.splice(1,2,2,1);
+       // Rescue first: keep the medics' bonus active for the opening of the fight.
+       region(1).events=[[2.25,region(1).boss]]
+     }
+     s.fork=null
+   }
  }
+ // The signal homes in on anyone holding one lane. Don't stack it with a scripted attack.
+ if(i===0||i===3){
+   if(Math.abs(s.x-s.watchX)>.34){s.watchTime=0;s.watchX=s.x}
+   s.watchTime+=dt;
+   if(s.watchTime>Math.max(1.35,2.65-.24*s.trip)&&!s.hazards.length&&!s.fork){
+     callStorm(s.x);s.watchTime=0
+   }
+   if(s.trip>=2&&s.local>=(s.reinforceAt||3.3)){
+     s.reinforceAt=s.local+Math.max(2.8,5.6-.42*s.trip);
+     spawn(pick(['plate','sac','needle']),s.x>.1?-.82:.82,-.20)
+   }
+ }
+ switch(i){
+   case 0: if(s.local<9.5)return;break;
+   case 1: if(!s.midClear||s.time-s.midClear<=1.15)return;break;
+   case 2: if(!s.vanFinished||s.time-s.vanFinished<=1.65)return;break;
+   case 3: if(s.local<11.5)return;break;
+   case 4: if(!s.finalClear||s.time-s.finalClear<=1.1)return;break;
+   case 5: if(s.local<=2.65)return;break
+ }
+ if(i!==5){enterChapter(s.route.order[s.route.order.indexOf(i)+1]);return}
+ saveBest();
+ if(s.trip===3){clearInput();mode='complete';panel();return}
+ nextTrip()
+}
+function nextTrip(){
+ s.trip++;s.midClear=0;s.vanFinished=0;s.finalClear=0;s.box=2.2;
+ planTrip();enterChapter(0);msg('Рубеж '+s.trip+' · '+region(0).name,2.2)
 }

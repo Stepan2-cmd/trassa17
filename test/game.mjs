@@ -17,6 +17,7 @@ const element = () => ({
 });
 const data = new Map();
 const scope = {
+  balance: process.argv.includes('--balance'),
   window: {addEventListener: noop}, document: {querySelector: element, createElement: element},
   localStorage: {getItem: k => data.get(k), setItem: (k,v) => data.set(k,v)},
   requestAnimationFrame: noop, Image: class {}, assert, console
@@ -30,17 +31,51 @@ function exercise() {
       assert.ok(Number.isFinite(s.x+s.z+s.score+s.hp));
     }
   };
-  const starts=[], bosses=[];
+  // Optional smoke benchmark. Bots choose a direction every 120 ms and
+  // have normal health. Results describe these policies, not human win rates.
+  if(balance){
+    for(const policy of ['idle','sweep','smart','expert']){
+      let runs=[];
+      for(let i=0;i<32;i++){
+        start();keys.add('Space');
+        for(let j=0;j<6000&&mode==='play';j++){
+          if(j%6===0){
+            if(policy==='sweep')s.aim=.66*Math.sin(s.time*2);
+            else if(policy!=='idle'){
+              steer(i%2?-1:1);
+              if(!s.elite&&!s.fork&&!s.convoy&&policy==='expert'){
+                const danger=s.hazards.find(h=>!h.fired&&h.age>.6);
+                const treat=s.actors.find(e=>['med','medic','beacon','battery'].includes(e.type)&&e.z>.29&&e.z<s.z);
+                const closest=s.actors.filter(e=>enemies[e.type]&&e.z<s.z).sort((a,b)=>b.z-a.z)[0];
+                if(danger)s.aim=danger.x>0?-.63:.63;
+                else if(treat)s.aim=treat.x;
+                else if(closest)s.aim=closest.x
+              }
+            }
+          }
+          update(.02)
+        }
+        runs.push({bosses:s.bosses,score:s.score});
+      }
+      const wins=runs.filter(r=>r.bosses>0).length;
+      const scores=runs.map(r=>r.score).sort((a,b)=>a-b);
+      console.log(policy,{firstBossWins:wins,medianScore:(scores[15]+scores[16])/2});
+    }
+    return
+  }
+  const starts=[], bosses=[], jobs=[];
   for(let i=0;i<24;i++){
     start();
     starts.push(region(0).name);bosses.push(region(1).boss);
-    assert.notEqual(region(1).boss,region(4).boss);
+    jobs.push(region(2).kind);
+    if(i)assert.notEqual(bosses[i],bosses[i-1]);
     if(i)assert.notEqual(starts[i],starts[i-1]);
-    if(i%4===3)assert.equal(new Set(starts.slice(-4)).size,4);
-    if(i%3===2)assert.equal(new Set(bosses.slice(-3)).size,3);
+    if(i%7===6)assert.equal(new Set(starts.slice(-7)).size,7);
+    if(i%3===2)assert.equal(new Set(jobs.slice(-3)).size,3);
+    if(i%4===3)assert.equal(new Set(bosses.slice(-4)).size,4);
   }
   for(const side of [-1,1]){
-    start();s.inv=120;step(7);
+    start();s.inv=120;step(s.route.forkAt+.5);
     assert.ok(s.fork);
     pause();play();s.aim=side*.6;step(2.6);
     assert.equal(s.chapter,side<0?1:2);
@@ -76,7 +111,7 @@ function exercise() {
     }
   }
   for(const [hull,signals,expected] of [[0,0,'lost'],[1,0,'med'],[3,1,'drone'],[2,2,'drone'],[3,2,'boost']]){
-    start();enterChapter(2);step(.55);
+    start();s.route.stages[2]={...escorts[0],...detours[0]};enterChapter(2);step(.55);
     const v=s.convoy;
     Object.assign(v,{hull,signals});finishConvoy(v);
     const score=s.score;finishConvoy(v);assert.equal(s.score,score);
@@ -91,7 +126,9 @@ function exercise() {
     else if(s.convoy)s.aim=s.convoy.signal?.x??s.convoy.side*.67;
     else if(e){
       s.aimZ=.78;
-      if(e.type==='warden'){
+      if(e.type==='boss'){
+        s.aim=e.guards.find(h=>!h.gone&&!h.passed)?.x??e.x
+      }else if(e.type==='warden'){
         const fuse=s.actors.find(a=>a.type==='fuse'&&!a.gone);
         s.aim=fuse?fuse.x:e.open?e.x:railCentre(e.rail)
       }else if(e.type==='choir')s.aim=e.open?e.x:e.echo.gap*.67;
@@ -99,20 +136,22 @@ function exercise() {
     }else s.aim=.66*Math.sin(s.time*2);
   }
   // With normal health, exercise the entire fight including movement and hits.
-  for(const name of ['choir','warden','borer']){
+  for(const name of ['choir','warden','borer','boss']){
     const boss=arena(name);
     keys.add('Space');
     for(let i=0;i<2000 && !boss.gone;i++)step(.01,steer);
     assert.equal(mode,'play',name);
     assert.ok(boss.gone,name);
     assert.equal(s.elite,null);
+    assert.equal(s.trophy,name);
+    assert.ok(!trophyActive());
     assert.ok(s.midClear>0);
     if(name==='warden')assert.equal(boss.round,2);
   }
   // Play the escort itself. Neither guarding the van nor missing both
   // sirens should grant adrenaline, even when the hull is intact.
   for(const strategy of ['guard','lure','ignore']){
-    start();enterChapter(2);s.box=99;
+    start();s.route.stages[2]={...escorts[0],...detours[0]};enterChapter(2);s.box=99;
     if(strategy!=='ignore')keys.add('Space');
     step(.6);
     const van=s.convoy;
@@ -127,6 +166,28 @@ function exercise() {
     assert.equal(s.adrenaline>s.time,strategy==='lure');
     assert.equal(s.rescued,strategy==='ignore'?0:1);
   }
+  for(const kind of ['relay','hunt']){
+    for(const complete of [true,false]){
+      start();s.inv=15;s.box=99;s.route.order=[0,2,1,3];
+      s.route.stages[2]=detours.find(job=>job.kind===kind);enterChapter(2);
+      if(complete&&kind==='hunt')keys.add('Space');
+      step(8.15,()=>{
+        const goal=s.actors.find(e=>e.marked||e.type==='battery');
+        s.aim=complete?(goal?.x??0):.96
+      });
+      assert.equal(s.chapter,1);
+      assert.equal(kind==='hunt'?s.droneUntil>s.time:s.shield,complete,kind)
+    }
+  }
+  for(const kind of Object.keys(trophies)){
+    start();s.trophy=kind;s.trophyAt=0;spawn('brute',.55,.32);
+    volley();assert.ok(trophyActive());
+    if(kind==='choir')assert.equal(s.bullets.length,3);
+    if(kind==='boss')assert.ok(s.ally);
+    if(kind==='borer')assert.ok(s.crack);
+    if(kind==='warden')assert.equal(s.arcs.length,1);
+    render();s.inv=15;step(s.route.forkAt+.2);assert.ok(!trophyActive());
+  }
   // Drive the real game loop through both paths and every boss. Ignore damage
   // here so this tests progress independently of the separate hit tests.
   for(const side of [-1,1]){
@@ -140,16 +201,36 @@ function exercise() {
       if(s.elite)fought.add(s.elite.type);
       steer(side);
     });
-    assert.equal(mode,'complete',JSON.stringify(visited));
-    assert.equal(fought.size,3);
-    const order=side<0?[0,1,2,3,4,5]:[0,2,1,3,4,5];
-    assert.deepEqual(visited,[1,2,3].flatMap(n=>order.map(i=>n+'-'+i)));
-    const score=s.score, health=s.hp;
-    play();assert.equal(s.trip,4);assert.equal(s.score,score);assert.equal(s.hp,health);
+    assert.equal(mode,'play');
+    assert.equal(fought.size,4);
+    assert.ok(s.trip>6);
+    const order=side<0?[0,1,3]:[0,2,1,3];
+    for(let i=0;i<visited.length;i++){
+      assert.equal(visited[i],(1+Math.floor(i/order.length))+'-'+order[i%order.length]);
+    }
+    const score=s.score, health=s.hp,trip=s.trip;
+    pause();play();assert.equal(s.trip,trip);assert.equal(s.score,score);assert.equal(s.hp,health);
     step(1);assert.equal(mode,'play');
   }
+  for(const [shortcut,hits,expected] of [[true,0,1500],[true,1,1000],[false,0,1000]]){
+    const e=arena('choir');e.open=true;s.shortcut=shortcut;s.hits=hits;
+    damageTarget(e,e.maxHp,hurtbox(e));assert.equal(s.score,expected);
+    assert.equal(s.bosses,1);assert.ok(s.finish);render();
+  }
+  start();s.actors=[];charge(4);graze();assert.ok(electrified());
+  for(const x of [0,-.7,.7])spawn('runner',x,.34);
+  fire(0);assert.equal(s.kills,3);assert.equal(s.arcs.length,2);
+  step(.2);assert.equal(s.arcs.length,0);
+  start();assert.equal(s.kills,0);assert.equal(s.charge,0);assert.ok(!electrified());
+  assert.equal(Number(localStorage.getItem('trassa17-best')),best);
+  // A new game keeps the record but does not keep the previous run's buffs.
+  s.score=best+10;const record=s.score;end();
+  window.onkeydown({code:'Space',preventDefault(){}});
+  assert.equal(mode,'play');assert.equal(s.score,0);assert.equal(s.recordTarget,record);
+  assert.ok(keys.has('Space'));assert.equal(s.trophy,null);
+  window.onkeyup({code:'Space'});
   for(let i=0;i<8;i++){
-    start();keys.add('Space');step(30);
+    start();keys.add('Space');step(60);
     assert.equal(mode,'over');
   }
 

@@ -2,19 +2,20 @@ const $=s=>document.querySelector(s), canvas=$('canvas'), g=canvas.getContext('2
 const W=400,H=700,horizon=158,restDepth=.84,minDepth=.746,maxDepth=.892;
 let anchorY=0,originZ=restDepth;
 const enemies={walker:{hp:2,speed:.112,points:10},runner:{hp:1,speed:.188,points:20},brute:{hp:6,speed:.086,points:40}};
-Object.assign(enemies,{hound:{hp:1,speed:.195,points:18},siren:{hp:3,speed:.105,points:30},boss:{hp:17,speed:.064,points:180}});
+Object.assign(enemies,{hound:{hp:1,speed:.195,points:18},siren:{hp:3,speed:.105,points:30},boss:{hp:17,speed:.064,points:950}});
 
 const rand=(a,b)=>a+Math.random()*(b-a),clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 let best=0;try{best=Number(localStorage.getItem('trassa17-best'))||0}catch{}
 let mode='intro',s,keys=new Set(),pointer=null,anchor,origin,last=0;
-function fresh(){return {chapter:0,trip:1,rescued:0,z:restDepth,prevZ:restDepth,aimZ:restDepth,local:0,eventIndex:0,prevSky:"land",elite:null,adrenaline:0,midClear:0,vanFinished:0,finalClear:0,hazards:[],stains:[],surge:0,slowUntil:0,prevX:0,delta:0,pace:.165,distance:0,stride:0,vx:0,convoy:null,recordTarget:best,recordUntil:0,streak:0,lastKill:-10,ride:null,airborne:false,altitude:0,rise:0,landing:0,droneX:0,droneUntil:0,droneShot:0,blasts:[],route:null,fork:null,watchX:0,watchTime:0,time:0,x:0,aim:0,hp:3,score:0,inv:0,shield:false,mod:'',until:0,shot:0,flash:0,falls:[],rings:[],flashDir:-1.55,shake:0,labels:[],radio:null,boxCount:0,spawn:.85,box:1.75,actors:[],bullets:[],sparks:[],note:'',noteUntil:0}}
+function fresh(){return {trophy:null,ally:null,crack:null,charge:0,thunder:0,lastGraze:-1,arcs:[],kills:0,bosses:0,longest:0,finish:null,
+ chapter:0,trip:1,rescued:0,z:restDepth,prevZ:restDepth,aimZ:restDepth,local:0,eventIndex:0,prevSky:"land",elite:null,adrenaline:0,midClear:0,vanFinished:0,hazards:[],stains:[],surge:0,slowUntil:0,prevX:0,delta:0,pace:.165,distance:0,stride:0,vx:0,convoy:null,recordTarget:best,recordUntil:0,streak:0,lastKill:-10,ride:null,airborne:false,altitude:0,rise:0,landing:0,droneX:0,droneUntil:0,droneShot:0,blasts:[],route:null,fork:null,watchX:0,watchTime:0,time:0,x:0,aim:0,hp:3,score:0,inv:0,shield:false,mod:'',until:0,shot:0,flash:0,falls:[],rings:[],flashDir:-1.55,shake:0,labels:[],radio:null,boxCount:0,spawn:.85,box:1.75,actors:[],bullets:[],sparks:[],note:'',noteUntil:0}}
 s=fresh();
 
-Object.assign(enemies,{spore:{hp:3,speed:.14,points:35},choir:{hp:15,speed:0,points:600},warden:{hp:23,speed:0,points:1200}});
+Object.assign(enemies,{spore:{hp:3,speed:.14,points:35},choir:{hp:15,speed:0,points:1000},warden:{hp:23,speed:0,points:1200}});
 Object.assign(enemies,{needle:{hp:3,speed:.165,points:45},sac:{hp:4,speed:.114,points:50},plate:{hp:6,speed:.090,points:70},borer:{hp:20,speed:0,points:1350}});
 const lootKinds=['arms','med','mystery'];
 
-function touches(e,fromZ=e.z,fromX=s.x){return contact(e,fromZ,fromX,e.type==='boss'?.315:e.type==='brute'?.253:e.type==='hound'?.195:.166,e.type==='hound'?.032:.028)}
+function touches(e,fromZ=e.z,fromX=s.x){return contact(e,fromZ,fromX,e.type==='brute'?.253:e.type==='hound'?.195:.166,e.type==='hound'?.032:.028)}
 function intersection(a,b,h){
  const x=(a.x-h.x)/h.rx,y=(a.y-h.y)/h.ry,dx=(b.x-a.x)/h.rx,dy=(b.y-a.y)/h.ry;
  const A=dx*dx+dy*dy,B=2*(x*dx+y*dy),C=x*x+y*y-1;
@@ -40,10 +41,12 @@ function fire(offset,locked=false){
  const center=clamp(((h.x-a.x)*dx/(h.rx*h.rx)+(h.y-a.y)*dy/(h.ry*h.ry))/(dx*dx/(h.rx*h.rx)+dy*dy/(h.ry*h.ry)),k,1);
  k+=(center-k)*.78}
  let b=hit?{x:a.x+(end.x-a.x)*k,y:a.y+(end.y-a.y)*k}:end;
- s.bullets.push({a,b,ttl:.088});
+ s.bullets.push({a,b,ttl:.088,blue:electrified()});
  if(!hit)return;if(hit.type==='coil'){emp(hit);return}
  const closeCore=hit.type==='warden'&&isOpen(hit)&&s.z<=.79;
- damageTarget(hit,closeCore?2:1,b);
+ const power=electrified()&&enemies[hit.type]?1:0;
+ damageTarget(hit,(closeCore?2:1)+power,b);
+ if(enemies[hit.type])arcShot(hit,b);
 
 }
 
@@ -52,26 +55,35 @@ function setText(selector,value){
  const item=$(selector);
  if(item.textContent!==value)item.textContent=value
 }
+function routeCue(){
+ if(s.fork)return 'СЛЕВА +50% ЗА БОССА БЕЗ УРОНА';
+ if(s.convoy)return convoyCue(s.convoy);
+ if(s.elite)return bossCue(s.elite);
+ if(s.chapter===2&&region(2).kind==='hunt')return 'МЕТКИ '+s.hunt+'/3';
+ if(s.radio)return 'БАТАРЕИ '+s.radio.count+'/3';
+ if(trophyActive())return trophies[s.trophy];
+ return s.chapter===0&&s.local<3?region(0).name:''
+}
 function hud(){
  const val=String(s.score),score=$('#score');if(score.dataset.n!==val){score.dataset.n=val;score.dataset.size=val.length>8?'long':val.length>6?'small':'normal';score.textContent=val.replace(/\B(?=(\d{3})+(?!\d))/g,' ');score.title=val}
- setText('#metres',s.recordUntil>s.time?'Новый рекорд!':'Рейс '+s.trip+(s.trip<=3?'/3':'')+' · '+Math.floor(s.distance*60)+' м')
+ setText('#metres',s.recordUntil>s.time?'Новый рекорд!':s.recordTarget&&s.recordTarget>=s.score&&s.recordTarget-s.score<=500?'До рекорда '+(s.recordTarget-s.score+1):'Рейс '+s.trip+' · '+Math.floor(s.distance*60)+' м')
  if(s.scorePulse){
    const meter=$('.meter');
    meter.classList.remove('pop');void meter.offsetWidth;meter.classList.add('pop');s.scorePulse=false
  }
  const hp=$('#life'),key=s.hp+'-'+s.shield;if(hp.dataset.state!==key){hp.dataset.state=key;hp.innerHTML=[0,1,2].map(n=>'<span class="'+(n<s.hp?'full':'empty')+'">'+(n<s.hp?'♥':'♡')+'</span>').join('')+(s.shield?'<em>◆</em>':'');hp.setAttribute('aria-label','Здоровье '+s.hp+' из 3'+(s.shield?', броня':'') )}
- const b=s.elite;
- setText('#route',s.fork?'ВЫБЕРИ ПОЛОСУ · '+Math.ceil(s.fork.left)+' с':s.convoy?convoyCue(s.convoy):b?bossCue(b):s.radio?'БАТАРЕИ '+s.radio.count+'/3':s.chapter===0&&s.local<3?region(0).name:'')
+ setText('#charge',electrified()?'⚡ ГРОЗА '+(s.thunder-s.time).toFixed(1):'⚡ '+'▰'.repeat(s.charge)+'▱'.repeat(fullCharge-s.charge));
+ setText('#route',routeCue())
  setText('#weapon',s.mod?s.mod+' · '+Math.ceil(s.until-s.time)+' с':'')
- const combo=s.time-s.lastKill<1.6?Math.min(3,1+Math.floor(s.streak/3)):1;
+ const combo=s.time-s.lastKill<1.85?Math.min(3,1+Math.floor(s.streak/3)):1;
  setText('#helper',[s.adrenaline>s.time?'АДРЕНАЛИН · '+Math.ceil(s.adrenaline-s.time)+' с':'',s.droneUntil>s.time?'ДРОН '+Math.ceil(s.droneUntil-s.time)+' с':'',combo>1?'СЕРИЯ ×'+combo:''].filter(Boolean).join(' · '))
  setText('.notice',s.time<s.noteUntil?s.note:'')
 }
 function label(e,str,color='#ffe2a0'){const [x,y]=project(e.x,e.z);s.labels.push({x:clamp(x,30,370),y:y-(heights[e.type]||40)*worldScale(e.z)-6,text:str,color,ttl:.8})}
 function burst(e,color){const [x,y]=project(e.x,e.z);for(let n=0;n<7;n++)s.sparks.push({x,y:y-22,dx:rand(-65,65),dy:rand(-90,-20),ttl:.25,color})}
-function gain(points,e){
+function gain(points,e,text='+'+points){
  if(s.recordTarget>0&&s.score<=s.recordTarget&&s.score+points>s.recordTarget)s.recordUntil=s.time+3;
- s.score+=points;s.scorePulse=true;label(e,'+'+points)}
+ s.score+=points;s.scorePulse=true;label(e,text)}
 function heal(e){if(s.hp<3){s.hp++;msg('+1 здоровье')}else{gain(25,e);msg('Аптечка')}}
 function collect(e){
  if(e.type==='beacon'){s.droneX=s.x;s.droneUntil=s.time+10;s.droneShot=0;msg('Дрон в воздухе');return}
@@ -81,10 +93,10 @@ function collect(e){
    return
  }
  if(e.type==='med'){heal(e);return}
- if(e.type==='battery'){if(!s.radio)return;s.radio.count++;if(s.radio.count===3){gain(100,e);s.shield=true;s.radio=null;msg('Связь восстановлена',3)}else msg('Батареи '+s.radio.count+'/3');return}
+ if(e.type==='battery'){if(!s.radio)return;s.radio.count++;if(s.radio.count===3){gain(100,e);s.linked=true;s.shield=true;s.radio=null;msg('Связь восстановлена',3)}else msg('Батареи '+s.radio.count+'/3');return}
  let pool=e.type==='arms'?['СПАРКА','ТУРБО']:['СПАРКА','ТУРБО','БРОНЯ','ИМПУЛЬС'];
  const bonus=pool[Math.floor(Math.random()*pool.length)];
- if(bonus==='БРОНЯ')s.shield=true;else if(bonus==='ИМПУЛЬС'){for(let a of s.actors)if(enemies[a.type]&&!elite(a)&&a.type!=='boss'&&!a.gone){a.gone=true;gain(enemies[a.type].points,a);burst(a,'#9bffe6')}s.shake=.3}else{s.mod=bonus;s.until=s.time+8}msg({СПАРКА:'Двойной огонь',ТУРБО:'Ускоренная подача',БРОНЯ:'Бронепластина',ИМПУЛЬС:'Импульс по шоссе'}[bonus])
+ if(bonus==='БРОНЯ')s.shield=true;else if(bonus==='ИМПУЛЬС'){for(let a of s.actors)if(enemies[a.type]&&!elite(a)&&!a.gone){destroy(a);burst(a,'#9bffe6')}s.shake=.3}else{s.mod=bonus;s.until=s.time+8}msg({СПАРКА:'Двойной огонь',ТУРБО:'Ускоренная подача',БРОНЯ:'Бронепластина',ИМПУЛЬС:'Импульс по шоссе'}[bonus])
 }
 function spawn(type,x=rand(-.88,.88),z=-.24){const hp=enemies[type].hp;s.actors.push({type,x,base:x,z,hp,maxHp:hp,hit:0,age:0,armour:type==='plate'?4:0})}
 function beginConvoy(){
@@ -130,7 +142,7 @@ function finishConvoy(v){
  if(v.exit)return;
  v.exit=true;s.convoy=null;v.departAge=0;s.vanFinished=s.time;
  if(!v.hull){msg('Фургон вышел из боя');return}
- s.rescued++;
+ s.savedVan=true;s.rescued++;
  gain(40*v.hull+50*v.signals,v);
  if(v.signals===2&&v.hull===3){
    s.adrenaline=s.time+10;s.counterWave=0;s.nextCounter=s.time;
@@ -145,7 +157,7 @@ function finishConvoy(v){
 }
 function counterWave(){
  if(s.nextCounter==null||s.time<s.nextCounter)return;
- if(s.time>=s.adrenaline||s.elite||s.chapter>=4){s.nextCounter=null;return}
+ if(s.time>=s.adrenaline||s.elite||s.chapter===3){s.nextCounter=null;return}
  const visible=s.actors.filter(e=>enemies[e.type]&&!e.gone&&e.z>-.10&&e.z<s.z-.10).length;
  if(visible<4){
    const side=s.x>0?-1:1,offset=s.counterWave%2?.24:-.16;
@@ -223,8 +235,13 @@ function drawDrone(){const p=dronePoint(),img=art.drone;if(!img.naturalWidth)ret
  const spin=s.time*53+(x>0?1:0);g.strokeStyle='rgba(222,221,192,.64)';g.lineWidth=.85;g.beginPath();
  g.moveTo(x-4.1*Math.cos(spin),y-1.25*Math.sin(spin));g.lineTo(x+4.1*Math.cos(spin),y+1.25*Math.sin(spin));g.stroke()}
  g.restore()}
-function destroy(e){if(e.gone)return;s.streak=s.time-s.lastKill<1.6?s.streak+1:1;s.lastKill=s.time;e.gone=true;e.side=Math.sign(e.x-s.x)||1;s.falls.push({...e,drop:true,ttl:.65});const mult=Math.min(3,1+Math.floor(s.streak/3));gain(enemies[e.type].points*mult,e);
- if(e.type==='boss'){s.shake=.45;s.actors.push({type:'mystery',x:e.x,z:Math.min(.7,e.z)});msg('Вожак повержен')}}
+function destroy(e){
+ if(e.gone)return;
+ e.gone=true;e.side=Math.sign(e.x-s.x)||1;
+ s.falls.push({...e,drop:true,ttl:.65});
+ if(e.guard&&!e.passed)e.parent.stopped++;
+ scoreKill(e)
+}
 function emp(e){
  if(e.gone)return;e.gone=true;s.shake=.32;s.blasts.push({x:e.x,z:e.z,age:0});const p=project(e.x,e.z);particles({x:p[0],y:p[1]-12},'#7efbe2',30,160);
  for(const a of s.actors){if(a.gone||a===e)continue;
@@ -246,7 +263,7 @@ function droneTick(dt){
 function drawBlast(b){const p=project(b.x,b.z),k=worldScale(b.z),r=b.age/.43;
  g.save();g.strokeStyle='rgba(132,255,225,'+(1-r)+')';g.lineWidth=4*(1-r)+1;g.beginPath();g.ellipse(p[0],p[1]-6*k,4+r*104*k,3+r*44*k,0,0,7);g.stroke();g.restore()}
 
-const elite=e=>['choir','warden','borer'].includes(e.type);
+const elite=e=>Object.hasOwn(bossNames,e.type);
 function plateOpen(e){return !e.armour||e.age%2.85>1.43}
 function tickMutant(e,dt){
  if(e.type==='plate'&&plateOpen(e)&&e.age%2.85>2.32)e.z+=.22*dt;
@@ -282,7 +299,10 @@ function tickMissile(h){
  if(h.age<due||h.fired)return;
  h.fired=true;
  if(acid)addStain({x:h.x,z:h.z},'#8fb540',true);
- if(Math.abs(s.x-h.x)<(acid?.22:.18)&&Math.abs(s.z-h.z)<.039&&s.altitude<.42)damage();
+ if(Math.abs(s.z-h.z)<.039&&s.altitude<.42){
+   const margin=Math.abs(s.x-h.x)-(acid?.22:.18);
+   if(margin<0)damage();else if(margin<.105)graze()
+ }
  const [x,y]=project(h.x,h.z);particles({x,y},acid?'#bee463':'#ffd098',9,67)
 }
 function drawNode(e){
@@ -327,7 +347,7 @@ function drawFissure(h){
  poly([[p[0]-11*k,p[1]],[p[0]+2*k,p[1]-k*(h.fired?27:13)],[p[0]+8*k,p[1]]],'#6c4a36');poly([[p[0]-11*k,p[1]],[p[0]+2*k,p[1]-k*(h.fired?27:13)],[p[0]-1*k,p[1]]],'#edaf67')}
 }
 function dust(){
- if(s.trip<2||s.chapter===5)return;
+ if(s.trip<2||s.chapter===3)return;
  const green=region(s.chapter).sky==='marsh',phase=s.time*(green?9:19);
  g.save();g.fillStyle=green?'#d9ed9b':'#f0c183';
  for(let i=0;i<22;i++){
@@ -338,6 +358,7 @@ function dust(){
 }
 const laneGlyph=lane=>['◀','●','▶'][lane+1];
 function bossCue(e){
+ if(e.type==='boss')return e.open?'ВОЖАК · ОГОНЬ':'ВОЖАК · СБЕЙ ГОНЧИХ';
  if(e.type==='borer')return isOpen(e)?'БУР ЗАКЛИНИЛО · ОГОНЬ':e.pattern===0?'БУР · ПРИМАНИ НА РЕШЁТКУ':e.pattern===1?'МЕТКА ЗАМЕРЛА · В СТОРОНУ':'БУР УХОДИТ ПОД ЗЕМЛЮ';
  if(e.type==='choir'){
    if(isOpen(e))return 'ХОР · ОГОНЬ ПО ГОРЛУ';
@@ -418,6 +439,7 @@ function tickWarden(e){
  return railCentre(e.rail)*.85
 }
 function tickElite(e,dt){
+ if(e.type==='boss'){tickAlpha(e,dt);return}
  if(e.type==='borer'){drillTick(e,dt);return}
  e.age+=dt;e.cycle+=dt;e.hit=Math.max(0,e.hit-dt);e.shieldCue=Math.max(0,e.shieldCue-dt);
  const x=e.type==='choir'?tickChoir(e):tickWarden(e);
@@ -431,10 +453,12 @@ function isOpen(e){
 function spawnElite(type){
  spawn(type,0,.24);
  const boss=s.actors[s.actors.length-1];
- const extra=Math.round(3*Math.log2(s.trip))+2;
- Object.assign(boss,{hp:enemies[type].hp+extra,maxHp:enemies[type].hp+extra,cycle:0,round:0,pattern:0,shieldCue:0,charge:0,nextBolt:.48,open:false});
+ const extra=Math.min(11,Math.round(3*Math.log2(s.trip))+2);
+ Object.assign(boss,{hp:enemies[type].hp+extra,maxHp:enemies[type].hp+extra,cycle:0,grazes:0,round:0,pattern:0,shieldCue:0,charge:0,nextBolt:.48,open:false});
  s.elite=boss;s.hazards.length=0;
- if(type==='warden'){
+ if(type==='boss'){
+   loosePack(boss);msg('Гончие держат щит Вожака',1.7)
+ }else if(type==='warden'){
    for(const x of [-.70,.70])s.actors.push({type:'fuse',hp:3,maxHp:3,x,z:.48,hit:0});
    msg('Сторож · разбей обе катушки',2.4)
  }else if(type==='borer'){boss.trapX=s.x>0?-.63:.63;boss.aimX=s.x;msg('Примани бур на решётку и отскочи',2.4)}
@@ -496,6 +520,7 @@ function tickHazards(dt){
  const at=h.kind==='echo'?h.duration:h.kind==='rock'?1.26:1.12;
  if(h.age>=at&&!h.fired){h.fired=true;
  const danger=h.kind==='echo'?Math.abs(s.x-h.gap*.67)>.31:Math.abs(s.x-h.x)<(h.kind==='rock'?.272:.245);
+ if(!danger&&h.kind==='bolt'&&Math.abs(s.x-h.x)<.355)graze();
  if(h.kind==='echo'&&danger)h.owner.clean=false;
  if(danger&&(h.kind!=='rock'||Math.abs(s.z-h.z)<.045)&&(h.kind!=='echo'||s.altitude<.40))damage();
  if(h.kind==='rock'||h.kind==='fissure'){const [x,y]=project(h.x,h.kind==='rock'?h.z:s.z);particles({x,y},'#c5a078',18,106);s.shake=Math.max(s.shake,.19)}
@@ -537,12 +562,21 @@ function damageTarget(e,n,point){
    beginSweep(s.elite);msg('Веди заряд в просвете · цель 92%',2)
  };return}
  if(elite(e)){for(const a of s.actors)if(a.parent===e)a.gone=true;
- if(s.chapter===1){s.midClear=s.time;s.surge=.65;msg(e.type==='choir'?'Хор замолчал':'Проход открыт');if(s.hp===1)s.actors.push({type:'med',x:e.x,z:.55})}else{s.finalClear=s.time;s.surge=2;msg('Эфир чист')};s.elite=null;s.hazards.length=0}
+ s.midClear=s.time;s.surge=.42;msg(bossNames[e.type]+' ПОВЕРЖЕН',1);
+ if(s.hp===1)s.actors.push({type:'med',x:clamp(e.x,-.82,.82),z:.55});
+ s.elite=null;s.hazards.length=0}
  destroy(e)
 }
 function addStain(e,color,danger){if(s.stains.length>=46)s.stains.shift();s.stains.push({x:e.x,z:e.z,color,danger,ttl:danger?6:2.5,size:danger?1.8:rand(.62,1.15),seed:Math.random()*6})}
-function damage(){if(s.inv>0)return;s.streak=0;if(s.shield)s.shield=false;else s.hp--;s.inv=1.1;s.shake=.45;if(s.hp===0)end()}
+function damage(){if(s.inv>0)return;s.streak=0;sound('hurt');if(s.shield)s.shield=false;else{s.hits++;s.hp--}s.inv=s.trip===1&&s.chapter===0?1.55:1.1;s.hurtAt=s.time;s.shake=.45;if(s.hp===0)end()}
 function update(dt){
+ if(s.finish){
+   s.finish.age+=dt;
+   if(s.finish.age<.27&&!reducedMotion)dt*=.38;
+   if(s.finish.age>.86)s.finish=null
+ }
+ for(const arc of s.arcs)arc.ttl-=dt;
+ if(s.arcs.length)s.arcs=s.arcs.filter(a=>a.ttl>0);
  s.time+=dt;s.inv-=dt;s.flash-=dt;s.shot-=dt;s.spawn-=dt;s.box-=dt;s.shake=Math.max(0,s.shake-dt);
  if(s.time>=s.until)s.mod='';
  director(dt);if(mode!=='play')return;
@@ -560,16 +594,18 @@ function update(dt){
  if(Math.abs(dx)>=Math.abs(lateral)&&dx*lateral>=0){s.x=s.aim;s.vx=0}else s.x=clamp(s.x+dx,-.98,.98);
  tickHazards(dt);if(mode!=='play')return;
  if(!s.airborne)s.stride+=Math.hypot(ds-(s.z-s.prevZ),dx*.060)*65;
- if(s.spawn<=0&&s.chapter<5&&!s.elite&&!s.finalClear&&!(s.chapter===1&&s.midClear)){
+ if(s.spawn<=0&&(s.chapter===0||s.chapter===2)&&!s.fork){
  const roster=region(s.chapter).roster;
  spawn(roster[Math.floor(Math.random()*roster.length)]);s.spawn=s.convoy?2.25:rand(.91,1.31)/pressure()}
- if(s.box<=0&&!s.elite&&s.chapter<5){const kind=lootKinds[s.boxCount++%lootKinds.length];s.actors.push({type:kind,x:rand(-.83,.83),z:.06});s.box=rand(6.8,9.3)}
- if((pointer!==null||keys.has('Space'))&&s.shot<=0){s.flash=.1;if(s.mod==='СПАРКА'){fire(-.11);fire(.11,true)}else fire(0);s.shot=s.adrenaline>s.time?(s.mod==='ТУРБО'?.066:.091):s.mod==='ТУРБО'?.09:.185}
+ if(s.box<=0&&!s.elite&&s.chapter!==3&&s.chapter!==1){const kind=lootKinds[s.boxCount++%lootKinds.length];s.actors.push({type:kind,x:rand(-.83,.83),z:.06});s.box=rand(6.8,9.3)}
+ if((pointer!==null||keys.has('Space'))&&s.shot<=0)volley();
+ tickAlly(dt);
  counterWave();droneTick(dt);for(const ray of s.bullets)ray.ttl-=dt;s.bullets=s.bullets.filter(r=>r.ttl>0);
  for(const f of s.falls){f.ttl-=dt;f.z+=ds}s.falls=s.falls.filter(f=>f.ttl>0);
  for(const r of s.rings)r.ttl-=dt;s.rings=s.rings.filter(r=>r.ttl>0);
  for(const e of s.actors){
  if(e.gone)continue;if(elite(e)){tickElite(e,dt);continue}if(e.type==='fuse'||e.type==='node'){e.hit=Math.max(0,e.hit-dt);continue}if(e.type==='van'){moveVan(e,dt,ds);continue}const previous=e.z;
+ if(e.guard){e.hit-=dt;runGuard(e,dt);if(mode!=='play')break;continue}
  if(enemies[e.type]){
  e.hit-=dt;e.age+=dt;
  e.walk=(e.walk||0)+dt*(e.type==='runner'||e.type==='hound'?10.9:e.type==='brute'?5:7.7)*(e.stagger>0?.30:1);
@@ -580,14 +616,14 @@ function update(dt){
    if(e.z>.07&&e.intercept===undefined)e.intercept=clamp(s.x+(e.flank?Math.sign(e.base)*.10:0),-.95,.95);
    if(e.intercept!==undefined)desiredX=e.intercept
  }else if(e.type==='hound')desiredX=e.base+.28*Math.sin(e.age*2.5);
- else if(e.type==='brute'&&e.z>.06&&e.z<.55)desiredX=s.x;else if(e.type==='boss')desiredX=e.base+.40*Math.sin(e.age*1.08);
+ else if(e.type==='brute'&&e.z>.06&&e.z<.55)desiredX=s.x;
  const wish=clamp((desiredX-e.x)*3.2,-.75,.75);e.lateral=(e.lateral||0)+(wish-(e.lateral||0))*(1-Math.exp(-dt*6.4));
  e.kick=(e.kick||0)*Math.exp(-dt*9);e.x=clamp(e.x+(e.lateral+e.kick)*dt,-1.13,1.13);if(e.type==='hound'&&Math.abs(e.lateral)>.20)e.facing=Math.sign(e.lateral);
  if(e.type==='siren'&&!e.called&&e.z>.38){e.called=true;e.howlAt=e.age;spawn('runner',clamp(e.x+.28,-.85,.85));msg('Вой сирены')}
  }
  if(!e.fieldKit)e.z+=ds;
  if(enemies[e.type]){if(e.stagger>0){e.stagger-=dt;e.z-=dt*.23}else e.z+=dt*(e.flank?1.50:1)*Math.max(.003,enemies[e.type].speed-.065)*(e.type==='spore'?(e.age%2.1<.46?.18:e.age%2.1<1.10?2.8:.35):1)*(1+.035*Math.min(wave,9))}
- if(e.type==='boss'&&!e.slam&&e.age>1.3){e.slam=true;s.actors.push({type:'shock',x:s.x,z:.53});msg('Уйди с красной полосы')}
+
 
  if(!e.lured&&e.pursuit&&!e.pursuit.exit){const v=e.pursuit;
  if(Math.abs(e.x-v.x)<.39&&Math.abs(e.z-v.z)<.07){e.gone=true;v.hull--;v.hit=.24;const p=project(v.x,v.z);particles({x:p[0],y:p[1]-20},'#ff9950',10,95);if(!v.hull)finishConvoy(v);continue}}
@@ -596,7 +632,7 @@ function update(dt){
  const b=oval(e);particles(b,'#edac71',10,95);damage();if(mode!=='play')break}
 
  if(e.type==='ramp'&&!e.passed&&previous<=s.prevZ&&e.z>=s.z){e.passed=true;if(!s.airborne&&!s.ride&&Math.abs(e.x-s.x)<=rampWidth+.025){s.ride=e;s.altitude=0}}
- if((e.type==='gate'||e.type==='shock')&&!e.passed&&previous-s.prevZ<=.014&&e.z-s.z>=-.014){const blocked=e.type==='gate'?Math.abs(s.x-e.gap*.68)>.228:Math.abs(e.x-s.x)<.24;if(blocked){if(s.altitude>(e.type==='gate'?.42:.14))gain(35,e);else damage();e.passed=true}}
+ if((e.type==='gate'||e.type==='shock')&&!e.passed&&previous-s.prevZ<=.014&&e.z-s.z>=-.014){const blocked=e.type==='gate'?Math.abs(s.x-e.gap*.68)>.228:Math.abs(e.x-s.x)<.24;if(blocked){if(s.altitude>(e.type==='gate'?.42:.14)){gain(80,e,'ПРЫЖОК +80');charge(2)}else damage();e.passed=true}}
  if(!e.taken&&(!e.fieldKit||s.hp<3)&&(lootKinds.includes(e.type)||['beacon','battery','medic'].includes(e.type))&&canTake(e,previous,fromX))take(e);
 
  if(mode!=='play')break
@@ -611,32 +647,38 @@ function update(dt){
 }
 function clearInput(){if(pointer!==null&&canvas.hasPointerCapture(pointer))canvas.releasePointerCapture(pointer);pointer=null;keys.clear();s.aimZ=s.z;s.aim=s.x;s.vx=0}
 function panel(){
- const intro=mode==='intro',paused=mode==='paused',over=mode==='over',complete=mode==='complete',playing=mode==='play';
+ const intro=mode==='intro',paused=mode==='paused',over=mode==='over',playing=mode==='play';
  const p=$('.panel');p.dataset.mode=mode;p.hidden=playing;
  $('.hud').hidden=$('.radio').hidden=$('.notice').hidden=!playing;
- $('.state-title').hidden=intro;$('.state-title').textContent=complete?'Эфир восстановлен':paused?'Пауза':'Сигнал потерян';
+ $('.state-title').hidden=intro;
+ $('.state-title').textContent=paused?'Пауза':s.score>s.recordTarget?'Новый рекорд!':'Сигнал потерян';
  $('.stats').textContent=intro?(best?'Рекорд  '+best:''):s.score+' очков';
- $('.story').hidden=!over&&!complete;
- $('.story').textContent=complete?dispatches[s.rescued]:over?'Рекорд '+best+' · рейс '+s.trip+' · '+Math.floor(s.distance*60)+' м':'';
- $('.hint').hidden=!intro;$('#action b').textContent=intro?'В путь':complete?'На рекорд':paused?'Продолжить':'Ещё заезд';
- $('#home').hidden=intro;$('#restart').hidden=!paused&&!complete;
+ $('.story').hidden=intro;
+ $('.story').textContent='Рейс '+s.trip+' · '+Math.floor(s.distance*60)+' м · Боссы '+s.bosses;
+ $('.summary').textContent=intro?'⚡ Сбей 6 целей для цепной молнии':
+   paused?'⚡ Уклоняйся впритирку для двойного заряда':
+   'Цели '+s.kills+' · Лучшая серия '+s.longest+' · Рекорд '+best;
+ $('.hint').hidden=!intro;$('#action b').textContent=intro?'В путь':paused?'Продолжить':'Ещё заезд';
+ $('#home').hidden=intro;$('#restart').hidden=!paused;
  if(!playing&&document.activeElement?.blur)document.activeElement.blur()
 }
 function start(){
+ unlockSound();
  if(mode==='paused')saveBest();
  clearInput();s=fresh();planTrip();s.prevSky=region(0).sky;
  msg(region(0).call,2.1);
  mode='play';panel();hud()
 }
 function play(){
- if(mode==='complete')nextTrip();
- else if(mode!=='paused'){start();return}
+ if(mode!=='paused'){start();return}
+ unlockSound();
  clearInput();mode='play';panel();hud()
 }
 function pause(){if(mode!=='play')return;saveBest();clearInput();mode='paused';panel()}
 function saveBest(){best=Math.max(best,s.score);try{localStorage.setItem('trassa17-best',best)}catch{}}
 function end(){clearInput();saveBest();mode='over';panel()}
 function home(){if(mode==='paused')saveBest();clearInput();mode='intro';s=fresh();panel()}
+initSound();
 $('#action').onclick=play;$('#pause').onclick=pause;$('#home').onclick=home;$('#restart').onclick=start;
 
 canvas.onpointerdown=e=>{if(mode!=='play'||pointer!==null)return;pointer=e.pointerId;canvas.setPointerCapture(pointer);anchor=e.clientX;anchorY=e.clientY;origin=s.x;originZ=s.z};
@@ -644,7 +686,7 @@ canvas.onpointermove=e=>{if(e.pointerId!==pointer)return;
  s.aim=clamp(origin+(e.clientX-anchor)*2.65/canvas.clientWidth,-.98,.98);
  const dy=e.clientY-anchorY;s.aimZ=clamp(originZ+Math.sign(dy)*Math.max(0,Math.abs(dy)-4)*.68/canvas.clientHeight,minDepth,maxDepth)};
 canvas.onlostpointercapture=canvas.onpointercancel=canvas.onpointerup=e=>{if(pointer===e.pointerId)pointer=null};
-window.onkeydown=e=>{if(mode==='play'&&['ArrowRight','ArrowLeft','ArrowUp','ArrowDown','KeyA','KeyD','KeyW','KeyS','Space'].includes(e.code)){e.preventDefault();keys.add(e.code)}if(e.code==='Escape'&&!e.repeat){if(mode==='play')pause();else if(mode==='paused')play()}};
+window.onkeydown=e=>{if((mode==='intro'||mode==='over')&&e.code==='Space'&&!e.repeat&&e.target?.tagName!=='BUTTON'){e.preventDefault();start()}if(mode==='play'&&['ArrowRight','ArrowLeft','ArrowUp','ArrowDown','KeyA','KeyD','KeyW','KeyS','Space'].includes(e.code)){e.preventDefault();keys.add(e.code)}if(e.code==='Escape'&&!e.repeat){if(mode==='play')pause();else if(mode==='paused')play()}};
 window.onkeyup=e=>keys.delete(e.code);window.addEventListener('pagehide',()=>{if(mode==='play')saveBest()});window.onblur=pause;document.onvisibilitychange=()=>{if(document.hidden)pause()};
 panel();
 function frame(now){const elapsed=Math.min(.10,Math.max(0,(now-last)/1000));last=now;

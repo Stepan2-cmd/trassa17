@@ -1,4 +1,5 @@
 const imageNames = [
+  "cover", "wordmark",
   "land",
   "hound",
   "siren",

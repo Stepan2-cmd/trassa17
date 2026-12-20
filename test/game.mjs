@@ -1,239 +1,270 @@
-// Run with node test/game.mjs. Simulates gameplay, not browser layout or animation.
+// Run with node test/game.mjs. No browser, network or packages required.
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import assert from 'node:assert/strict';
 
-const html = readFileSync(new URL('../arcade.html', import.meta.url), 'utf8');
-const game = [...html.matchAll(/<script defer src="(src\/[^"]+\.js)"/g)]
-  .map(([,file]) => readFileSync(new URL('../'+file, import.meta.url), 'utf8'))
-  .join('\n');
+const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+const page = read('index.html');
+assert.doesNotMatch(page, /arcade\.html|mode-switch/);
+assert.match(read('arcade.html'), /href="index.html"/);
+const code = [...page.matchAll(/<script defer src="(src\/[^"]+\.js)"/g)]
+  .map(([,file]) => read(file)).join('\n');
+
 const noop = () => {};
 const gradient = () => ({addColorStop: noop});
-const graphics = new Proxy({createLinearGradient:gradient,createRadialGradient:gradient},
-  {get: (ctx,key) => ctx[key] ?? noop});
+const graphics = new Proxy({
+  createLinearGradient: gradient, createRadialGradient: gradient
+}, {get: (obj, key) => obj[key] ?? noop});
+const elements = new Map();
 const element = () => ({
-  dataset: {}, classList: {add: noop, remove: noop}, setAttribute: noop,
-  getContext: () => graphics
+  style: {}, dataset: {}, setAttribute: noop,
+  clientWidth:400, clientHeight:700,
+  setPointerCapture(id){this.id=id},hasPointerCapture(id){return this.id===id},
+  releasePointerCapture(){this.id=null},
+  getContext: () => graphics, classList: {add: noop, remove: noop}
 });
-const data = new Map();
+const storage = new Map([['trassa17-best','777']]);
 const scope = {
-  balance: process.argv.includes('--balance'),
-  window: {addEventListener: noop}, document: {querySelector: element, createElement: element},
-  localStorage: {getItem: k => data.get(k), setItem: (k,v) => data.set(k,v)},
-  requestAnimationFrame: noop, Image: class {}, assert, console
+  window: {addEventListener: noop}, requestAnimationFrame: noop,
+  performance: {now: () => 0}, Image: class {}, Path2D: class {},
+  document: {
+    querySelector(key) {
+      if (!elements.has(key)) elements.set(key, element());
+      return elements.get(key);
+    },
+    createElement: element
+  },
+  localStorage: {getItem: k => storage.get(k), setItem: (k,v) => storage.set(k,v)},
+  assert, console
 };
+
 function exercise() {
-  let seed = 17;
-  Math.random = () => ((seed = (1664525*seed + 1013904223) >>> 0) / 2**32);
-  const step = (seconds, steer = () => {}) => {
-    for(let i=0;i<Math.round(seconds*100) && mode==='play';i++){
-      steer(); update(.01);
-      assert.ok(Number.isFinite(s.x+s.z+s.score+s.hp));
-    }
-  };
-  // Optional smoke benchmark. Bots choose a direction every 120 ms and
-  // have normal health. Results describe these policies, not human win rates.
-  if(balance){
-    for(const policy of ['idle','sweep','smart','expert']){
-      let runs=[];
-      for(let i=0;i<32;i++){
-        start();keys.add('Space');
-        for(let j=0;j<6000&&mode==='play';j++){
-          if(j%6===0){
-            if(policy==='sweep')s.aim=.66*Math.sin(s.time*2);
-            else if(policy!=='idle'){
-              steer(i%2?-1:1);
-              if(!s.elite&&!s.fork&&!s.convoy&&policy==='expert'){
-                const danger=s.hazards.find(h=>!h.fired&&h.age>.6);
-                const treat=s.actors.find(e=>['med','medic','beacon','battery'].includes(e.type)&&e.z>.29&&e.z<s.z);
-                const closest=s.actors.filter(e=>enemies[e.type]&&e.z<s.z).sort((a,b)=>b.z-a.z)[0];
-                if(danger)s.aim=danger.x>0?-.63:.63;
-                else if(treat)s.aim=treat.x;
-                else if(closest)s.aim=closest.x
-              }
-            }
-          }
-          update(.02)
-        }
-        runs.push({bosses:s.bosses,score:s.score});
-      }
-      const wins=runs.filter(r=>r.bosses>0).length;
-      const scores=runs.map(r=>r.score).sort((a,b)=>a-b);
-      console.log(policy,{firstBossWins:wins,medianScore:(scores[15]+scores[16])/2});
-    }
-    return
+  let seed = 783;
+  Math.random = () => (seed = (Math.imul(seed,1664525) + 1013904223) >>> 0) / 2**32;
+  assert.equal(profile.record,777);
+  for(let i=0;i<4;i++){
+    home();
+    $('#kit'+i).onclick();
+    assert.equal(mode,'intro');
+    assert.equal(profile.kit,i);
+    $('#action').onclick();
+    assert.equal(mode,'play');
+    assert.equal(s.kit,i);
+    assert.equal(s.shield,i===0);
+    if(i)assert.ok(s.build[kits[i][2]]);
+    assert.equal(s.slots.length,0);
   }
-  const starts=[], bosses=[], jobs=[];
-  for(let i=0;i<24;i++){
+  profile.kit=0;
+  start();
+  keys.add('Space');
+  for (let n=0; n<9000 && mode==='play'; n++) update(1/90);
+  assert.equal(mode, 'over');
+  assert.equal(profile.resume, null);
+
+  // The new menu never steals the first shot or leaves a pointer held across a pause.
+  home();window.onkeydown({code:'Digit3'});
+  assert.equal(profile.kit,2);
+  $('#action').onclick();
+  canvas.onpointerdown({pointerId:7,clientX:80,clientY:540,button:0});
+  canvas.onpointermove({pointerId:7,clientX:150,clientY:490});
+  update(.01);
+  assert.ok(s.aim>0 && s.aimZ<restDepth && s.rounds===1);
+  $('#pause').onclick();
+  assert.equal(pointer,null);
+  assert.equal(mode,'paused');
+  $('#action').onclick();
+  assert.equal(mode,'play');
+  profile.kit=0;
+
+  // The actual fork must follow the player, with no second control required.
+  for (const side of [-1, 1]) {
     start();
-    starts.push(region(0).name);bosses.push(region(1).boss);
-    jobs.push(region(2).kind);
-    if(i)assert.notEqual(bosses[i],bosses[i-1]);
-    if(i)assert.notEqual(starts[i],starts[i-1]);
-    if(i%7===6)assert.equal(new Set(starts.slice(-7)).size,7);
-    if(i%3===2)assert.equal(new Set(jobs.slice(-3)).size,3);
-    if(i%4===3)assert.equal(new Set(bosses.slice(-4)).size,4);
+    eventCard('fork');
+    const expected = s.fork.roads[side > 0 ? 1 : 0];
+    s.aim = side * .7;
+    for (let i=0; i<50; i++) update(.01);
+    render();
+    eventCard('branch');
+    assert.equal(s.branch, expected);
   }
-  for(const side of [-1,1]){
-    start();s.inv=120;step(s.route.forkAt+.5);
-    assert.ok(s.fork);
-    pause();play();s.aim=side*.6;step(2.6);
-    assert.equal(s.chapter,side<0?1:2);
-    assert.equal(s.fork,null);
-  }
-  function arena(type){
-    start();enterChapter(1);s.eventIndex=10;s.actors=[];spawnElite(type);
-    return s.elite;
-  }
-  for(const perfect of [false,true]){
-    const boss=arena('choir');
-    damageTarget(boss.node,3,hurtbox(boss.node));
-    assert.ok(!isOpen(boss));
-    step(2.9,()=>{s.aim=perfect?boss.echo.gap*.67:.33});
-    assert.ok(isOpen(boss));
-    assert.equal(boss.hp<boss.maxHp,perfect);
-    assert.equal(s.hp===3,perfect);
-    boss.hp=7;step(1.7);
-    assert.equal(boss.notes.length,3);
-  }
-  for(const perfect of [false,true]){
-    const boss=arena('warden');
-    for(const a of s.actors)if(a.type==='fuse')damageTarget(a,3,hurtbox(a));
-    const follow=()=>{s.aim=perfect?railCentre(boss.rail):0};
-    step(2.8,follow);
-    assert.ok(isOpen(boss));
-    assert.equal(boss.hp<boss.maxHp,perfect);
-    assert.equal(fuseCount(),0);
-    if(perfect){
-      step(2.15,follow);assert.ok(boss.reverse);
-      step(3.75,follow);assert.ok(isOpen(boss));
-      assert.ok(boss.charge>.92);assert.equal(s.hp,3);
-    }
-  }
-  for(const [hull,signals,expected] of [[0,0,'lost'],[1,0,'med'],[3,1,'drone'],[2,2,'drone'],[3,2,'boost']]){
-    start();s.route.stages[2]={...escorts[0],...detours[0]};enterChapter(2);step(.55);
-    const v=s.convoy;
-    Object.assign(v,{hull,signals});finishConvoy(v);
-    const score=s.score;finishConvoy(v);assert.equal(s.score,score);
-    assert.equal(s.adrenaline>s.time,'boost'===expected);
-    assert.equal(s.droneUntil>s.time,'drone'===expected);
-    assert.equal(s.actors.some(a=>a.type==='med'),expected==='med');
-    assert.equal(s.convoy,null);
-  }
-  function steer(side){
-    const e=s.elite;
-    if(s.fork)s.aim=side*.65;
-    else if(s.convoy)s.aim=s.convoy.signal?.x??s.convoy.side*.67;
-    else if(e){
-      s.aimZ=.78;
-      if(e.type==='boss'){
-        s.aim=e.guards.find(h=>!h.gone&&!h.passed)?.x??e.x
-      }else if(e.type==='warden'){
-        const fuse=s.actors.find(a=>a.type==='fuse'&&!a.gone);
-        s.aim=fuse?fuse.x:e.open?e.x:railCentre(e.rail)
-      }else if(e.type==='choir')s.aim=e.open?e.x:e.echo.gap*.67;
-      else s.aim=e.cycle<1.6?e.trapX:e.cycle<2.6?-e.trapX:e.x;
-    }else s.aim=.66*Math.sin(s.time*2);
-  }
-  // With normal health, exercise the entire fight including movement and hits.
-  for(const name of ['choir','warden','borer','boss']){
-    const boss=arena(name);
-    keys.add('Space');
-    for(let i=0;i<2000 && !boss.gone;i++)step(.01,steer);
-    assert.equal(mode,'play',name);
-    assert.ok(boss.gone,name);
-    assert.equal(s.elite,null);
-    assert.equal(s.trophy,name);
-    assert.ok(!trophyActive());
-    assert.ok(s.midClear>0);
-    if(name==='warden')assert.equal(boss.round,2);
-  }
-  // Play the escort itself. Neither guarding the van nor missing both
-  // sirens should grant adrenaline, even when the hull is intact.
-  for(const strategy of ['guard','lure','ignore']){
-    start();s.route.stages[2]={...escorts[0],...detours[0]};enterChapter(2);s.box=99;
-    if(strategy!=='ignore')keys.add('Space');
-    step(.6);
-    const van=s.convoy;
-    for(let i=0;i<1500 && !van.exit;i++){
-      if(strategy!=='ignore')
-        s.aim=strategy==='lure'&&van.signal?van.signal.x:van.side*.66;
-      step(.01);
-    }
-    assert.ok(van.exit,strategy);
-    assert.equal(van.signals,strategy==='lure'?2:0);
-    assert.equal(van.hull,strategy==='ignore'?0:3);
-    assert.equal(s.adrenaline>s.time,strategy==='lure');
-    assert.equal(s.rescued,strategy==='ignore'?0:1);
-  }
-  for(const kind of ['relay','hunt']){
-    for(const complete of [true,false]){
-      start();s.inv=15;s.box=99;s.route.order=[0,2,1,3];
-      s.route.stages[2]=detours.find(job=>job.kind===kind);enterChapter(2);
-      if(complete&&kind==='hunt')keys.add('Space');
-      step(8.15,()=>{
-        const goal=s.actors.find(e=>e.marked||e.type==='battery');
-        s.aim=complete?(goal?.x??0):.96
-      });
-      assert.equal(s.chapter,1);
-      assert.equal(kind==='hunt'?s.droneUntil>s.time:s.shield,complete,kind)
-    }
-  }
+
+  start();
+  eventCard('chase');
+  const mine = s.actors.find(e => e.mine);
+  assert.ok(!targetable(mine));
+  for (let n=0; n<150; n++) update(.01);
+  assert.ok(targetable(mine));
+  detonate(mine);
+  detonate(mine);
+  assert.equal(s.scars, 1);
+  breakRoad();
+  spawnElite('boss');
+  assert.equal(s.elite.maxHp - s.elite.hp, 7);
+
+
+  // The hero's ability doesn't use a slot. The player chooses which perk to trade.
+  profile.kit=2;
+  start();
+  s.slots=['spark','turbo','heart','chain'];
+  for(const key of s.slots)s.build[key]=true;
+  s.hearts=s.hp=4;
+  s.trophy='choir';
+  completeStage();
+  $('#slot2').onclick();
+  const next=s.offers[0];
+  $('#perk0').onclick();
+  assert.ok(!s.build.heart && s.build.bot && s.build[next]);
+  assert.equal(s.hearts,3);
+  assert.equal(s.hp,3);
+  assert.equal(s.slots.length,4);
+  home();play();
+  assert.equal(s.hearts,4);
+  const oldSlots=s.slots.join();
+  choose(2);
+  assert.equal(s.slots.join(),oldSlots);
+  assert.equal(s.mod,'ТУРБО');
+  s.hp=2;
+  s.trophy='warden';
+  completeStage();
+  choose(2);
+  assert.equal(s.hp,3);
+  assert.equal(s.slots.join(),oldSlots);
+
+  profile.kit=0;
   for(const kind of Object.keys(trophies)){
-    start();s.trophy=kind;s.trophyAt=0;spawn('brute',.55,.32);
-    volley();assert.ok(trophyActive());
-    if(kind==='choir')assert.equal(s.bullets.length,3);
+    start();s.trophy=kind;
+    spawn('walker',0,.35);
+    useTrophy();
+    if(kind==='choir')assert.equal(s.bullets.length,2);
     if(kind==='boss')assert.ok(s.ally);
     if(kind==='borer')assert.ok(s.crack);
     if(kind==='warden')assert.equal(s.arcs.length,1);
-    render();s.inv=15;step(s.route.forkAt+.2);assert.ok(!trophyActive());
+    render();eventCard('fork');assert.ok(!trophyActive());
   }
-  // Drive the real game loop through both paths and every boss. Ignore damage
-  // here so this tests progress independently of the separate hit tests.
-  for(const side of [-1,1]){
-    start();s.inv=400;keys.add('Space');
-    const visited=[], fought=new Set();
-    let tick=0;
-    step(330,()=>{
-      if(++tick%50===0){hud();render()}
-      const id=s.trip+'-'+s.chapter;
-      if(visited.at(-1)!==id)visited.push(id);
-      if(s.elite)fought.add(s.elite.type);
-      steer(side);
-    });
-    assert.equal(mode,'play');
-    assert.equal(fought.size,4);
-    assert.ok(s.trip>6);
-    const order=side<0?[0,1,3]:[0,2,1,3];
-    for(let i=0;i<visited.length;i++){
-      assert.equal(visited[i],(1+Math.floor(i/order.length))+'-'+order[i%order.length]);
-    }
-    const score=s.score, health=s.hp,trip=s.trip;
-    pause();play();assert.equal(s.trip,trip);assert.equal(s.score,score);assert.equal(s.hp,health);
-    step(1);assert.equal(mode,'play');
-  }
-  for(const [shortcut,hits,expected] of [[true,0,1500],[true,1,1000],[false,0,1000]]){
-    const e=arena('choir');e.open=true;s.shortcut=shortcut;s.hits=hits;
-    damageTarget(e,e.maxHp,hurtbox(e));assert.equal(s.score,expected);
-    assert.equal(s.bosses,1);assert.ok(s.finish);render();
-  }
-  start();s.actors=[];charge(4);graze();assert.ok(electrified());
-  for(const x of [0,-.7,.7])spawn('runner',x,.34);
-  fire(0);assert.equal(s.kills,3);assert.equal(s.arcs.length,2);
-  step(.2);assert.equal(s.arcs.length,0);
-  start();assert.equal(s.kills,0);assert.equal(s.charge,0);assert.ok(!electrified());
-  assert.equal(Number(localStorage.getItem('trassa17-best')),best);
-  // A new game keeps the record but does not keep the previous run's buffs.
-  s.score=best+10;const record=s.score;end();
-  window.onkeydown({code:'Space',preventDefault(){}});
-  assert.equal(mode,'play');assert.equal(s.score,0);assert.equal(s.recordTarget,record);
-  assert.ok(keys.has('Space'));assert.equal(s.trophy,null);
-  window.onkeyup({code:'Space'});
-  for(let i=0;i<8;i++){
-    start();keys.add('Space');step(60);
-    assert.equal(mode,'over');
-  }
+  start();s.inv=0;charge(fullCharge-2);graze();
+  assert.ok(electrified());
+  spawn('runner',0,.35);spawn('walker',.5,.4);
+  fire(0);assert.equal(s.kills,2);assert.equal(s.arcs.length,1);
 
+  // Load a checkpoint from the former finite game without rerolling its offers.
+  profile.resume={stage:1,km:5,kit:2,hp:4,hearts:4,build:{bot:true,boots:true},
+    offers:['spark','pierce','turbo'],order:['choir','warden','borer','warden','choir','boss']};
+  home();play();
+  assert.equal(s.slots.join(),'boots');
+  assert.equal(s.depth,1);
+  choose(1);
+  assert.equal(s.goalKm,8);
+  assert.ok(s.build.bot && s.build.pierce);
+  assert.equal(s.hp,3);
+  s.inv=0;s.hp=1;damage();
+  assert.equal(mode,'over');assert.equal(profile.resume,null);
+
+  // A full run with normal health and damage. Reload every stop to check persistence.
+  seed = 783;
+  start();
+  pause();assert.equal(mode,'paused');play();
+  keys.add('Space');
+  const visited = new Set();
+  let stops=0,notices=0;
+  for(let n=0;n<90*1600;n++){
+    if(mode==='choice'){
+      stops++;
+      assert.equal(s.offers.length,3);
+      assert.equal(new Set(s.offers).size,3);
+      assert.equal(s.depth,stops-1);
+      const old=JSON.parse(localStorage.getItem(storeKey));
+      const offers=s.offers.join(),score=s.score,km=s.km,health=s.hp;
+      home();profile=old;play();
+      assert.equal(mode,'choice');
+      assert.equal(s.offers.join(),offers);
+      const key=s.offers[1];
+      choose(1);
+      assert.equal(s.score,score);
+      assert.equal(s.km,km);
+      assert.ok(s.hp>0 && health>0);
+      assert.ok(s.build[key]&&!profile.resume.build[key]);
+      assert.ok(s.slots.length<=4);
+      if(stops%6===0){
+        assert.equal(s.km,17*stops/6);
+        assert.equal(s.goalKm,s.km+2);
+        assert.equal(s.scars,0);
+        assert.equal(s.trophy,'boss');
+      }
+      keys.add('Space');
+      if(stops===12)break;
+    }
+    if(mode!=='play')break;
+    if(n%8===0)steer();
+    update(1/90);
+    if(s.elite)visited.add(s.elite.type);
+    if(s.time<s.noteUntil)notices++;
+    assert.ok(Number.isFinite(s.hp+s.km+s.score+s.x+s.z));
+    if(n%90===0){hud();render()}
+  }
+  console.log('Passed posts',stops,'km',s.km,'health',s.hp,'time',s.time);
+  assert.equal(stops,12);
+  assert.equal(mode,'play');
+  assert.equal(visited.size,4);
+  assert.equal(s.km,34);
+  assert.ok(notices/90<s.time*.08);
+  assert.equal(localStorage.getItem('trassa17-best'),'777');
+  assert.ok(s.events.some(([,event])=>event==='ambush'));
+  assert.equal(s.events.filter(([,event])=>event==='echo').length,2);
+  eventCard('ambush');
+  const gap=s.gap;
+  assert.ok(s.actors.some(e=>e.type==='hound'));
+  eventCard('echo');
+  assert.notEqual(s.gap,gap);
+
+  // The late route is bounded even when the odometer is not.
+  for(let n=13;n<250;n++){
+    sector(n);
+    assert.ok(s.startKm<s.goalKm && s.pressure===1);
+    assert.ok(s.events.length<=12 && s.order.length===6);
+    assert.ok(s.events.every(([,event])=>!!event));
+    assert.equal(s.order.at(-1),'boss');
+    assert.ok(s.order.every((boss,i)=>!i||boss!==s.order[i-1]));
+  }
+  console.log('Endless checks passed');
 }
-runInNewContext(game+'\n('+exercise.toString()+')()',scope,{filename:'game-simulation.js'});
-console.log('Game checks passed');
+
+function steer() {
+  const boss = s.elite;
+  const live = s.actors.filter(a => !a.gone);
+  const nearest = list => list.sort((a,b) => b.z-a.z)[0];
+  let x = 0;
+  s.aimZ = boss?.type==='warden' ? .77 : .84;
+  if (boss) {
+    const weak = live.find(a => a.type==='fuse'||a.type==='node');
+    x = weak?.x ?? boss.x;
+    if (boss.type==='borer') x = [boss.trapX,0][boss.pattern] ?? boss.x;
+    const rail = s.hazards.find(h => h.kind==='rail');
+    if (rail && rail.age<1.10+railTime(rail.reverse)) {
+      x = railCentre({...rail,age:rail.age+.08});
+    }
+  } else {
+    const ahead = live.filter(a => a.z<s.z);
+    const med = nearest(ahead.filter(a => ['med','medic'].includes(a.type) && s.hp<s.hearts));
+    const threat = nearest(ahead.filter(a => enemies[a.type]));
+    const pursuit = ahead.find(a => a.pursuit);
+    const box = nearest(ahead.filter(a => ['arms','mystery','beacon','battery'].includes(a.type)));
+    const gate = live.find(a => a.type==='gate' && a.z<s.z+.035);
+    x = (med?.z>.61 ? med : pursuit || (box?.z>.65 ? box : threat || med || box))?.x ?? 0;
+    if (gate?.z>.49) x=gate.gap*.68;
+  }
+  for (const h of s.hazards) {
+    if (h.fired || h.kind==='rail') continue;
+    if (h.kind==='echo') {
+      if (h.age>1.17) x=h.gap*.67;
+    } else if (h.age>.73 && Math.abs(x-h.x)<.32) x=h.x+(h.x>0?-.41:.41);
+  }
+  if (s.fork) x=s.fork.roads[1]==='convoy' ? .6 : -.6;
+  if (s.hunt) {
+    x=live.find(a => a.mine && a.z<s.z)?.x ?? 0;
+    if (!s.hunt.hit && s.hunt.phase===1) x=s.hunt.x>0 ? -.75 : .75;
+  }
+  s.aim=clamp(x,-.98,.98);
+}
+
+runInNewContext(code+'\n'+steer.toString()+'\n('+exercise.toString()+')()',scope,
+  {filename:'endless-simulation.js'});

@@ -20,3 +20,10 @@ main{--cover:url('../assets/images/cover.webp')}#score{font-size:clamp(30px,8cqw
 .nav button{padding-inline:3%;font-size:clamp(11px,3cqw,15px)}
 #sound[aria-pressed=true]{color:#a7f3e5;border-color:#76dfd6}
 @media(prefers-reduced-motion:reduce){.meter.pop strong{animation:none}}
+
+.mode-switch{display:none}
+.panel[data-mode=intro] .mode-switch{
+ display:block;width:fit-content;margin:1cqw auto 0;padding:2cqw 4cqw;
+ color:#ffdd98;font:700 3.5cqw system-ui;text-underline-offset:.25em;
+ touch-action:manipulation
+}

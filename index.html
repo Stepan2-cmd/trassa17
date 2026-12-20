@@ -3,20 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>Трасса 17 · Бесконечный эфир</title>
+  <title>Трасса 17 · Последний эфир</title>
   <link rel="stylesheet" href="styles/game.css">
+  <link rel="stylesheet" href="styles/campaign.css">
   <script defer src="src/assets.js"></script>
+  <script defer src="src/shared.js"></script>
   <script defer src="src/render.js"></script>
-  <script defer src="src/route.js"></script>
-  <script defer src="src/arcade.js"></script>
-  <script defer src="src/effects.js"></script>
-  <script defer src="src/game.js"></script>
+  <script defer src="src/campaign-route.js"></script>
+  <script defer src="src/campaign-fx.js"></script>
+  <script defer src="src/campaign-ui.js"></script>
+  <script defer src="src/campaign.js"></script>
 </head>
 <body>
   <main>
     <canvas width="800" height="1400" aria-label="Шоссе и персонажи"></canvas>
     <div class="hud" hidden>
-      <div class="vital"><div id="life" role="img"></div><div id="charge"></div></div>
+      <div class="vital"><div id="life" role="img"></div></div>
       <button id="pause" class="pause" aria-label="Пауза">Ⅱ</button>
       <div class="meter"><strong id="score">0</strong><small id="metres"></small></div>
       <div class="radio" hidden><span id="weapon"></span><span id="helper"></span><b id="route"></b></div>
@@ -25,17 +27,22 @@
     <section class="panel" data-mode="intro">
       <div class="tag"><i class="lamp"></i> FM 87.1</div>
       <img class="wordmark" alt="Трасса 17" src="assets/images/wordmark.webp">
-      <div class="subtitle">БЕСКОНЕЧНЫЙ ЭФИР</div>
+      <div class="subtitle">ПОСЛЕДНИЙ ЭФИР</div>
       <h1 class="state-title" hidden></h1>
       <p class="story" hidden></p>
+      <div id="body"></div>
       <div class="bottom">
         <p class="stats"></p>
-        <p class="summary"></p>
         <button id="action" class="trigger"><b>В путь</b></button>
-        <div class="nav"><button id="sound" aria-label="Звук" aria-pressed="false">Звук выкл.</button><button id="restart" hidden>Заново</button><button id="home" hidden>Главное меню</button></div>
+        <div class="nav"><button id="restart" hidden>Заново</button><button id="home" hidden>Главное меню</button></div>
+        <a class="mode-switch" href="arcade.html">Бесконечный эфир</a>
         <p class="hint">Зажми для огня · Веди пальцем в любую сторону</p>
       </div>
     </section>
+    <div id="track" hidden><i></i><b></b></div>
+    <button id="sound" aria-label="Звук"></button>
+    <button id="manual" aria-label="Памятка">?</button>
+    <section id="book" hidden></section>
   </main>
 </body>
 </html>

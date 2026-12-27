@@ -76,31 +76,115 @@ function exercise() {
   assert.equal(mode,'play');
   profile.kit=0;
 
-  // The actual fork must follow the player, with no second control required.
-  for (const side of [-1, 1]) {
-    start();
-    eventCard('fork');
-    const expected = s.fork.roads[side > 0 ? 1 : 0];
-    s.aim = side * .7;
-    for (let i=0; i<50; i++) update(.01);
-    render();
-    eventCard('branch');
-    assert.equal(s.branch, expected);
+  // The sign and the actual turn use the same clock, including across pauses.
+  const step = frames => {for(let n=0;n<frames && mode==='play';n++)update(.01)};
+  for(const [depth,seconds,side] of [[0,2.1,1],[1,1.7,-1],[12,1.25,1]]){
+    start();sector(depth);s.events=[[0,'fork']];
+    step(1);
+    const expected=s.fork.roads[side>0?1:0];
+    assert.equal(s.fork.duration,seconds);
+    assert.equal(s.speedGoal,roadPace());
+    s.x=s.aim=-side*.98;
+    step(25);pause();play();
+    const key=side>0?'ArrowRight':'ArrowLeft';
+    keys.add(key);step(65);keys.delete(key);
+    step(Math.round(seconds*100)-91);
+    assert.ok(s.fork);
+    render();step(3);
+    assert.equal(s.fork,null);
+    assert.equal(s.branch,expected);
+    assert.ok(s.pauseTill<s.at+3);
   }
 
-  start();
-  eventCard('chase');
-  const mine = s.actors.find(e => e.mine);
-  assert.ok(!targetable(mine));
-  for (let n=0; n<150; n++) update(.01);
-  assert.ok(targetable(mine));
-  detonate(mine);
-  detonate(mine);
-  assert.equal(s.scars, 1);
-  breakRoad();
-  spawnElite('boss');
-  assert.equal(s.elite.maxHp - s.elite.hp, 7);
+  function chase(depth,swamp=false){
+    start();sector(depth);s.events=[];s.shield=false;s.extraMine=swamp;
+    eventCard('chase');
+  }
+  function finishPhase(){
+    const h=s.hunt;
+    step(Math.ceil((h.start+h.duration-s.time)*100)+1);
+  }
 
+  // Standing still and holding fire no longer cancels the first lunge.
+  chase(0);
+  keys.add('Space');step(120);
+  assert.equal(s.hunt.phase,'dodge');
+  assert.ok(!s.actors.some(a=>a.mine));
+  render();finishPhase();
+  assert.equal(s.hp,2);
+  assert.equal(s.hunt.phase,'counter');
+  finishPhase();
+  assert.equal(s.hunt.phase,'retry');
+  assert.ok(!s.actors.some(a=>a.mine));
+  finishPhase();
+  assert.equal(s.hp,1);
+  assert.equal(s.scars,0);
+  assert.ok(s.actors.some(a=>a.type==='hound'));
+  finishPhase();
+  assert.equal(s.hunt,null);
+
+  // A fatal lunge ends the run before any mines or other rewards appear.
+  chase(0);s.hp=1;finishPhase();
+  assert.equal(mode,'over');
+  assert.ok(!s.actors.some(a=>a.mine));
+
+  // Reverse at speed after a late dodge, allowing 300 ms to read each cue.
+  // Use keyboard input and the normal fire rate for both dodges and the shot.
+  chase(12);s.x=s.aim=-.98;
+  keys.add('Space');
+  function steerAfterDelay(x){
+    const start=s.hunt.start;
+    step(30);
+    const side=Math.sign(x-s.aim),key=side===1?'ArrowRight':'ArrowLeft';
+    keys.add(key);
+    for(let n=0;n<150 && s.hunt?.start===start && mode==='play';n++){
+      if(side*(x-s.aim)<=.01)keys.delete(key);
+      step(1);
+    }
+    keys.delete(key);
+  }
+  for(const gap of [1,-1]){
+    s.hunt.gap=gap;
+    steerAfterDelay(laneX(gap));
+  }
+  assert.equal(s.hp,3);
+  assert.equal(s.hunt.phase,'counter');
+  const target=s.actors.find(a=>a.mine);
+  assert.ok(s.hunt.duration>=Math.abs(target.x-s.aim)/steerSpeed+.6);
+  steerAfterDelay(target.x);
+  assert.equal(s.hunt.phase,'hit');
+
+  // Dodge, then actually shoot across the road. Swamp mines are linked.
+  for(const [depth,swamp] of [[0,false],[2,true],[14,false]]){
+    chase(depth,swamp);
+    keys.add('Space');
+    for(let i=0;i<(depth<2?1:2);i++){
+      assert.equal(s.hunt.phase,'dodge');
+      assert.ok(Math.abs(s.x-laneX(s.hunt.gap))>laneRadius);
+      s.aim=laneX(s.hunt.gap);
+      finishPhase();
+    }
+    assert.equal(s.hp,3);
+    assert.equal(s.hunt.phase,'counter');
+    const mines=s.actors.filter(a=>a.mine);
+    assert.equal(mines.length,swamp?2:1);
+    assert.ok(mines.every(m=>targetable(m)&&Math.abs(m.x-s.x)>.6));
+    render();
+    s.aim=mines[0].x;
+    step(70);
+    assert.equal(s.hunt.phase,'hit');
+    assert.equal(s.hunt.damage,7*mines.length);
+    assert.equal(s.kills,depth>=2?1:0);
+    assert.equal(s.charge,3+s.kills);
+    detonate(mines[0]);
+    assert.equal(s.scars,mines.length);
+    assert.equal(s.score,250*mines.length+s.kills*enemies.hound.points);
+    assert.ok(!s.actors.some(a=>a.mine));
+    render();finishPhase();
+    assert.equal(s.hunt,null);
+    breakRoad();spawnElite('boss');
+    assert.equal(s.elite.maxHp-s.elite.hp,7*mines.length);
+  }
 
   // The hero's ability doesn't use a slot. The player chooses which perk to trade.
   profile.kit=2;
@@ -260,8 +344,8 @@ function steer() {
   }
   if (s.fork) x=s.fork.roads[1]==='convoy' ? .6 : -.6;
   if (s.hunt) {
-    x=live.find(a => a.mine && a.z<s.z)?.x ?? 0;
-    if (!s.hunt.hit && s.hunt.phase===1) x=s.hunt.x>0 ? -.75 : .75;
+    const mine=live.find(a=>a.mine);
+    x=mine?.x ?? laneX(s.hunt.gap);
   }
   s.aim=clamp(x,-.98,.98);
 }

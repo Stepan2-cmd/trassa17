@@ -4,14 +4,16 @@ const stages=[
 ];
 const exits={
  medic:['Лазарет','лечение','depot','#a7f3c7'],works:['Арсенал','турбо','station','#ffd277'],relay:['Радиоузел','дрон','land','#a4e7fc'],
- convoy:['Колонна','эскорт','bridge','#e8f4ce'],bog:['Болото','мина','marsh','#c8ef75']
+ convoy:['Колонна','эскорт','bridge','#e8f4ce'],bog:['Болото','две мины','marsh','#c8ef75']
 };
-const pools=[['walker','walker','runner','hound'],['runner','walker','brute','siren','hound'],['spore','runner','needle','hound','brute'],['needle','walker','hound','plate','runner'],['runner','plate','siren','sac','hound'],['hound','needle','sac','plate','brute','runner']];
+const pools=[['walker','needle','runner','hound'],['runner','needle','brute','siren','hound'],['spore','runner','needle','hound','brute'],['needle','walker','hound','plate','runner'],['runner','plate','siren','sac','hound'],['hound','needle','sac','plate','brute','runner']];
 const bossNames={choir:'Хор',warden:'Сторож',borer:'Бур',boss:'Вожак'};
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 function shuffle(a){a=a.slice();for(let i=a.length-1;i;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function region(){return {sky:s.sky||'land'}}
 function setSky(k){s.prevSky=s.sky||'land';s.sky=k;s.local=0}
+const forkWindow=depth=>depth===0?2.1:Math.max(1.25,1.8-depth*.1);
+const roadPace=()=>.215+.035*s.pressure;
 const lapLength=stages.at(-1)[2];
 function postKm(depth){
  return Math.floor(depth/stages.length)*lapLength+stages[depth%stages.length][2]
@@ -33,7 +35,7 @@ function sector(depth){
  s.route={weather:depth?pick(['sun','night','rain'].filter(w=>w!==s.route.weather)):'sun'};
  s.trophyAt=0;s.ally=null;s.extraMine=false;s.arcs=[];s.streak=0;s.lastKill=-10;s.shot=0;
  s.events=[];s.fork=null;s.hunt=null;s.branch='';s.radio=null;s.elite=null;s.convoy=null;s.done=0;s.bossAt=0;s.chill=0;
- s.adrenaline=0;s.mercy=false;s.rushUntil=0;s.nextRush=rand(4,8);s.speedGoal=.19+.042*s.pressure;s.spawn=1.45;s.box=5;s.actors=[];s.hazards=[];s.stains=[];s.aid=[];s.ride=null;s.airborne=false;s.altitude=0;s.falls=[];s.noteUntil=0;s.mod='';s.droneUntil=0;s.inv=.68;
+ s.adrenaline=0;s.mercy=false;s.rushUntil=0;s.nextRush=rand(4,6);s.speedGoal=roadPace();s.spawn=.8;s.box=5;s.actors=[];s.hazards=[];s.stains=[];s.aid=[];s.ride=null;s.airborne=false;s.altitude=0;s.falls=[];s.noteUntil=0;s.mod='';s.droneUntil=0;s.inv=.68;
  if(s.build.shell||s.kit===0&&depth%2===0)s.shield=true;
  setSky(stages[i][1]);
  const end=stages[i][3];
@@ -43,7 +45,6 @@ function sector(depth){
  event(depth?3.5:4.3,deck.pop());
  event(fork-7,deck.pop());
  event(fork,'fork');
- event(fork+4.4,'branch');
  if(depth)event(chase-7.5,deck.pop());
  if(depth>=6&&chase-fork>26)event(fork+11,deck.pop());
  event(chase,'chase');
@@ -64,13 +65,13 @@ function eventCard(kind){
  const d=pick([-1,1]),add=(type,x,z=.12)=>s.actors.push({type,x,z}),stop=n=>s.pauseTill=Math.max(s.pauseTill,s.at+n);
  switch(kind){
  case 'fork':{
- breakRoad();stop(4.7);s.trophy=null;s.ally=null;
+ breakRoad();s.trophy=null;s.ally=null;
  let roads=shuffle(Object.keys(exits).filter(k=>k!==s.lastBranch));
  if(s.hp===s.hearts)roads=roads.filter(k=>k!=='medic');
  if(s.hp===1&&s.lastBranch!=='medic'&&!roads.slice(0,2).includes('medic'))roads[1]='medic';
- s.fork={roads:roads.slice(0,2),start:s.time,side:s.x>0?1:0};sfx('gate');break}
+ s.fork={roads:roads.slice(0,2),start:s.at,duration:forkWindow(s.depth),side:s.x>0?1:0};sfx('gate');break}
  case 'branch':{
- const k=s.branch=s.lastBranch=s.fork.roads[s.fork.side];s.fork=null;setSky(exits[k][2]);sfx('pick');
+ const k=s.branch=s.lastBranch=s.fork.roads[s.fork.side];s.fork=null;setSky(exits[k][2]);sfx('pick');stop(.3);
  if(k==='convoy'){beginConvoy();stop(2)}
  else if(k==='medic'){add('medic',d*.55);spawn('spore',-d*.7,.19)}
  else if(k==='works'){s.mod='ТУРБО';s.until=s.time+11;spawn('brute',.64);spawn('brute',-.64);spawn('brute',0,-.55)}
@@ -99,19 +100,74 @@ function eventCard(kind){
    s.hazards.push({kind:'echo',gap:s.gap,age:0,fired:false});
    break}
  case 'chase':{
- if(s.convoy)finishConvoy(s.convoy);breakRoad();setSky(stages[s.stage][1]);stop(7.5);sfx('alarm');
- s.hunt={start:s.time,side:d,hit:false,phase:0,arm:s.depth===0?1.13:1.55};
- let lane=s.depth===0?d*.66:pick([-.75,-.38,.38,.75]);
- s.actors.push({type:'coil',mine:true,x:lane,z:-.05,shielded:s.depth>1});
- if(s.depth>1)spawn(s.depth>=4?'plate':'brute',lane,.15);
- if(s.depth>2)spawn('hound',-Math.sign(lane)*.78,.09);
- if(s.extraMine)s.actors.push({type:'coil',mine:true,x:-Math.sign(lane)*.64,z:-.45});
- s.extraMine=false;hint('mine','Стреляй в мину, пока Вожак сзади',2.9);break}
+   if(s.convoy)finishConvoy(s.convoy);
+   breakRoad();setSky(stages[s.stage][1]);s.noteUntil=0;
+   if(s.events[0]?.[1]==='ambush')s.pauseTill=s.events[0][0];
+   s.hunt={strike:1,total:s.depth>=2?2:1};
+   startLunge(s.hunt,false);
+   break}
  case 'elite':breakRoad();spawnElite(s.order[s.stage]);break
  }
 }
+const lanes=[-1,0,1],laneX=lane=>lane*.67,laneRadius=.31;
+const inLane=lane=>Math.abs(laneX(lane)-s.x)<=laneRadius;
+const scarDamage=()=>Math.min(48,s.scars*7);
+function huntPhase(h,phase,duration){
+ h.phase=phase;h.start=s.time;h.duration=duration
+}
+function startLunge(h,retry){
+ // Force a move, but allow a keyboard player to cross from the far shoulder.
+ h.gap=pick(lanes.filter(l=>l!==h.gap&&!inLane(l)));
+ const warning=s.depth===0?1.65:Math.max(1.16,1.44-.05*s.depth);
+ huntPhase(h,retry?'retry':'dodge',retry?Math.max(1.12,warning-.14):warning);
+ sfx('alarm')
+}
+function tickHunt(h){
+ if(s.time-h.start<h.duration)return;
+ if(h.phase==='hit'||h.phase==='escape'){s.hunt=null;return}
+ if(h.phase==='counter'){
+   for(const a of s.actors)if(a.mine)a.gone=true;
+   startLunge(h,true);
+   return
+ }
+ s.shake=.26;sfx('blast');
+ if(!inLane(h.gap))damage();
+ if(mode!=='play')return;
+ if(h.phase==='retry'){
+   huntPhase(h,'escape',.52);
+   spawn('hound',s.x>0?-.76:.76,.1);
+   return
+ }
+ if(h.strike<h.total){
+   const previous=h.gap;
+   h.strike++;startLunge(h,false);
+   // The hound leaps from the remaining lane as the player aims for a mine.
+   const flank=lanes.find(l=>l!==previous&&l!==h.gap);
+   spawn('hound',laneX(flank),.05);
+   return
+ }
+ // The mines appear off the escape lane only after the last strike.
+ const options=lanes.filter(l=>l!==h.gap);
+ const targets=(s.extraMine?options:[pick(options.filter(l=>!inLane(l)))]).map(laneX);
+ for(const x of targets)s.actors.push({type:'coil',mine:true,x,z:.06});
+ s.extraMine=false;
+ // A late dodge can leave the hero still moving towards the shoulder.
+ // Budget for reversing from the destination as well as the current position.
+ const travel=Math.min(...targets.map(x=>Math.max(Math.abs(x-s.x),Math.abs(x-s.aim))))/steerSpeed;
+ huntPhase(h,'counter',s.depth===0?1.5:Math.max(.98,travel+.62));
+ tone(880,1100,.22,.21)
+}
 function detonate(e){
- if(!s.hunt||e.armed)return;e.armed=true;s.hunt.hit=true;s.scars++;gain(250);s.shake=.44;sfx('blast');s.hunt.flash=s.time+.65;s.hazards.length=0
+ const h=s.hunt;
+ if(e.gone||h?.phase!=='counter')return;
+ const before=scarDamage();
+ huntPhase(h,'hit',.85);
+ // Swamp mines are linked. Resolve both before the next shot.
+ for(const mine of s.actors)if(mine.mine&&!mine.gone){
+   s.scars++;gain(250);emp(mine)
+ }
+ h.damage=scarDamage()-before;
+ charge(3);s.shake=.44
 }
 function director(dt){
  s.local+=dt;s.at+=dt;pulse();
@@ -120,29 +176,31 @@ function director(dt){
  let total=stages[s.stage][3];s.km=s.startKm+(s.goalKm-s.startKm)*Math.min(1,s.at/total);
  while(s.events.length&&s.events[0][0]<=s.at)eventCard(s.events.shift()[1]);
  if(s.elite)return;
- if(s.fork){if(Math.abs(s.x)>.08)s.fork.side=s.x>0?1:0;s.speedGoal=.104;return}
+ if(s.fork){
+   if(Math.abs(s.x)>.08)s.fork.side=s.x>0?1:0;
+   s.speedGoal=roadPace();
+   if(s.at-s.fork.start>=s.fork.duration)eventCard('branch');
+   return
+ }
  if(s.hunt){
- let h=s.hunt,t=s.time-h.start;
- if(t>=h.arm&&!h.beep){h.beep=true;tone(880,1100,.22,.21)}
- if(t>2.45&&!h.phase){h.phase=1;if(!h.hit){h.x=s.x;sfx('alarm')}}
- if(t>3.74&&h.phase===1){h.phase=2;if(!h.hit){s.shake=.42;sfx('blast');if(Math.abs(h.x-s.x)<.335)damage()}}
- if(t>4.6&&!h.hit&&h.phase===2){h.phase=3;spawn('hound',-h.side*.76,.16)}
- if(t>5.5)s.hunt=null
+   s.speedGoal=.25;
+   tickHunt(s.hunt);
+   return
  }
  const remaining=s.events[0]?.[0]-s.at;
- const quiet=['elite','fork','chase'].includes(s.events[0]?.[1])&&remaining<4.4;
+ const quiet=['elite','fork','chase'].includes(s.events[0]?.[1])&&remaining<3;
  if(quiet)s.pauseTill=Math.max(s.pauseTill,s.at+.2);
  if(s.at>s.nextRush&&s.at>s.pauseTill&&!s.convoy){
-   s.nextRush=s.at+rand(6,10)-s.pressure;
-   if(s.time-s.lastDamage>8&&s.at>4&&remaining>2.8&&!quiet){
+   s.nextRush=s.at+rand(5,8)-s.pressure;
+   if(s.time-s.lastDamage>6&&s.at>4&&remaining>2.4&&!quiet){
       s.rushUntil=s.time+3.4;
       let side=s.x>0?-1:1;
       spawn(pick(s.depth?['hound','runner','spore','needle']:['runner','hound']),side*.8,-.25);
-      if(s.depth>1&&s.hp>=2)spawn(s.depth>3?'sac':'runner',-side*.64,-.17);
-      if(s.depth>2&&s.time-s.lastDamage>10&&!s.hazards.length&&!s.actors.some(e=>e.type==='gate'))callStorm(s.x)
+      if(s.hp>=2)spawn(s.depth>3?'sac':'runner',-side*.64,-.17);
+      if(s.time-s.lastDamage>9&&!s.hazards.length&&!s.actors.some(e=>e.type==='gate'||e.type==='ramp')&&!s.airborne)callStorm(s.x)
    }
  }
- s.speedGoal=s.hunt?.245:(.19+.042*s.pressure)*(quiet?.86:1)
+ s.speedGoal=roadPace()
 }
 function spawnElite(type){
  spawn(type,0,.24);const b=s.elite=s.actors.at(-1);
@@ -153,7 +211,7 @@ function spawnElite(type){
  if(type==='warden'){for(let x of [-.7,.7])s.actors.push({type:'fuse',hp:4,maxHp:4,x,z:.48,hit:0});hint(type,'Разбей катушки и держись в просвете',3)}
  if(type==='choir')hint(type,'Встань в разрыв волны',2.15);
  if(type==='borer')hint(type,'Наведи бур на решётку и отскочи',3);
- if(type==='boss'){b.hp-=Math.min(48,s.scars*7);b.firstHp=b.hp;hint(type,'Уйди от удара, затем бей в грудь',2.8)}
+ if(type==='boss'){b.hp-=scarDamage();b.firstHp=b.hp;hint(type,'Уйди от удара, затем бей в грудь',2.8)}
 }
 function defeated(e){
  s.trophy=e.type;s.finish={...oval(e),age:0};

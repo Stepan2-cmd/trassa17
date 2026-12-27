@@ -73,12 +73,27 @@ function tell(e){
 function roadFx(){
  for(const e of s.actors){
  if(e.type==='gate'&&!e.passed){let [x,y]=project(e.gap*.68,e.z);poly([[x-10,y+6],[x,y-4],[x+10,y+6],[x,y+1]],'#9bf8c3')}
- if(e.mine&&!e.gone){const [x,y]=project(e.x,e.z);let r=15+3*Math.sin(s.time*8),ready=armed(e);ovalLine(x,y-12,r,r,ready?'#ffd474':'#1f2723',2.2);
- if(ready){rect(x-2,y-35,4,8,'#ffde82');rect(x-2,y+2,4,8,'#ffde82')}
- else if(s.hunt){g.beginPath();g.strokeStyle='#ffca64';g.lineWidth=2.5;g.arc(x,y-12,r,-Math.PI/2,Math.PI*2*(s.time-s.hunt.start)/s.hunt.arm-Math.PI/2);g.stroke()}}
+ if(e.mine&&!e.gone){
+   const {x,y}=hurtbox(e),r=17+2*Math.sin(s.time*8);
+   strip(e.x,e.z,s.z+.05,.14,'#ffc84439');
+   ovalLine(x,y,r,r,'#352716',5);ovalLine(x,y,r,r,'#ffde82',2.5);
+   for(const side of [-1,1])rect(x+side*(r+5)-3,y-1.5,6,3,'#ffde82')
  }
- if(s.hunt&&!s.hunt.hit&&s.hunt.phase===1){
- const x=s.hunt.x;strip(x,.32,.94,.33,'#f6402460');strip(x-.33,.32,.94,.009,'#ffb164');strip(x+.33,.32,.94,.009,'#ffb164')
+ }
+ const h=s.hunt;
+ if(h&&(h.phase==='dodge'||h.phase==='retry')){
+   // The mirror gives the first warning. Only show the impact on the road
+   // during the last part of the charge.
+   const left=h.duration-(s.time-h.start);
+   if(left<.48){
+     const x=laneX(h.gap),lo=x-laneRadius,hi=x+laneRadius;
+     strip(x,.32,.96,laneRadius,'#72ffc32e');
+     for(const [a,b] of [[-1.04,lo],[hi,1.04]]){
+       strip((a+b)/2,.32,.96,(b-a)/2,'#ee402c68');
+       strip((a+b)/2,s.z+left*.30,s.z+left*.30+.008,(b-a)/2,'#ffaf72')
+     }
+     for(const edge of [lo,hi])strip(edge,.32,.96,.01,'#acffdb')
+   }
  }
  if(s.fork){
  let j=s.fork.side;
@@ -92,16 +107,45 @@ function plate(x,y,w,h,body,edge){
  g.save();g.beginPath();g.moveTo(x+5,y);g.lineTo(x+w-5,y);g.lineTo(x+w,y+5);g.lineTo(x+w,y+h-5);g.lineTo(x+w-5,y+h);g.lineTo(x+5,y+h);g.lineTo(x,y+h-5);g.lineTo(x,y+5);g.closePath();g.fillStyle=body;g.fill();g.strokeStyle=edge;g.lineWidth=1.6;g.stroke();g.restore()
 }
 function mirror(){
- let h=s.hunt,t=s.time-h.start;
- g.save();g.globalAlpha=Math.min(1,t*3,Math.max(0,(5.5-t)*1.6));g.translate(200,114);g.rotate(Math.sin(16*t)*.012);
- plate(-82,-36,164,72,'#161e1c','#a89973');g.save();g.beginPath();g.rect(-77,-31,154,62);g.clip();
- let sky=art[s.sky];if(sky?.naturalWidth)g.drawImage(sky,-82,-36,164,83);
- rect(-80,-35,160,70,'#361c1782');
- let k=h.hit?Math.max(.16,1.3-(s.time-h.flash+.65)*.63):.65+Math.min(1,t*.22);
- if(art.boss.naturalWidth)g.drawImage(art.boss,-46*k+Math.sin(t*7)*4,-29+Math.sin(t*12)*3,92*k,98*k);
- if(h.flash>s.time)rect(-80,-35,160,70,'rgba(255,199,80,'+Math.min(.94,(h.flash-s.time)*2)+')');
- if(h.hit)rect(-80,-35,160,70,'#92ffb12b');
- g.restore();for(let i=0;i<7;i++)rect(-62+i*18,28,14,3,i<s.scars?'#78f8c1':'#c95a34');g.restore()
+ const h=s.hunt,p=clamp((s.time-h.start)/h.duration,0,1);
+ const dodge=h.phase==='dodge'||h.phase==='retry',hit=h.phase==='hit';
+ const color=dodge?'#91ffd1':hit?'#a1f5bd':'#ffce68';
+ g.save();g.translate(200,114);
+ if(hit||h.phase==='escape')g.globalAlpha=Math.min(1,(1-p)*4);
+ plate(-96,-38,192,103,'#101e20','#c5b790');
+ g.save();g.beginPath();g.rect(-91,-33,182,65);g.clip();
+ const sky=art[s.sky];if(sky?.naturalWidth)g.drawImage(sky,-91,-35,182,91);
+ rect(-91,-33,182,65,'#31171399');
+ const k=dodge ? .65+.72*p : hit ? 1.3-p : 1.26;
+ const dx=reducedMotion?0:Math.sin(s.time*11)*3;
+ if(art.boss.naturalWidth)g.drawImage(art.boss,dx-48*k,-33,96*k,102*k);
+ if(hit)rect(-91,-33,182,65,'rgba(255,199,80,'+Math.max(0,.92-2*p)+')');
+ g.restore();
+ let caption;
+ if(dodge){
+   for(const lane of lanes){
+     const x=lane*61,safe=lane===h.gap;
+     rect(x-30,-33,60,65,safe?'#46ffc531':'#9e191453');
+     if(safe){
+       rect(x-30,-33,60,3,color);
+       for(const edge of [-30,27])rect(x+edge,-33,3,65,color);
+       poly([[x-12,21],[x,10],[x+12,21],[x+12,27],[x,17],[x-12,27]],color)
+     }else label('×',x,19,23,'#ff976f')
+   }
+   const pos=s.x*90;
+   rect(pos-4,28,8,4,inLane(h.gap)?'#ffffff':'#ffaf72');
+   const lane=['ВЛЕВО','В ЦЕНТР','ВПРАВО'][h.gap+1];
+   if(h.phase==='retry')caption='ЕЩЁ УДАР  ·  '+lane;
+   else caption=h.total>1?lane+'   '+h.strike+'/'+h.total:'УХОДИ '+lane
+ }else if(hit)caption=h.damage?'ВОЖАК  −'+h.damage+' ОЗ':'ВОЖАК ОТСТАЛ';
+ else caption=h.phase==='counter'?'СТРЕЛЯЙ В МИНУ':'ГОНЧАЯ ВПЕРЕДИ';
+ label(caption,0,46,15,color,'center',174);
+ if(dodge||h.phase==='counter'){
+   rect(-87,57,174,4,'#4e4b40');rect(-87,57,174*(1-p),4,color)
+ }else if(hit){
+   for(let i=0;i<7;i++)rect(-86+25*i,57,22,4,i<s.scars?color:'#4e4b40')
+ }
+ g.restore()
 }
 function overlay(){
  if(s.stage===5&&s.done)finishLights();
@@ -112,7 +156,7 @@ function overlay(){
  let a=exits[k.roads[i]],sel=k.side===i,x=16+i*191;
  rect(x+82,208,10,48,'#292e28');plate(x,145,176,68,sel?'#224738':'#172724ed',sel?'#ffde8c':'#969478');
  drawCaption((i?'':'‹  ')+a[0]+(i?'  ›':''),x+88,174,19,sel?'#fff0c1':'#c2caba');drawCaption(a[1],x+88,197,14,a[3]);
- if(sel)rect(x+5,206,166*clamp(1-(s.time-k.start)/4.4,0,1),4,'#ffcc68')
+ if(sel)rect(x+5,206,166*clamp(1-(s.at-k.start)/k.duration,0,1),4,'#ffcc68')
  }
  }else if(s.hunt)mirror();
  else if(s.elite){

@@ -1,6 +1,6 @@
 'use strict';
 const $=s=>document.querySelector(s), canvas=$('canvas'), g=canvas.getContext('2d');
-const W=400,H=700,horizon=158,restDepth=.84,minDepth=.746,maxDepth=.892;
+const W=400,H=700,horizon=158,steerSpeed=1.8,restDepth=.84,minDepth=.746,maxDepth=.892;
 let anchorY=0,originZ=restDepth;
 const enemies={walker:{hp:2,speed:.112,points:10},runner:{hp:1,speed:.188,points:20},brute:{hp:6,speed:.086,points:40}};
 Object.assign(enemies,{hound:{hp:1,speed:.195,points:18},siren:{hp:3,speed:.105,points:30},boss:{hp:17,speed:.064,points:180}});
@@ -44,7 +44,7 @@ function fire(offset,locked=false){
  k+=(center-k)*.78}
  let b=hit?{x:a.x+(end.x-a.x)*k,y:a.y+(end.y-a.y)*k}:end;
  s.bullets.push({a,b,ttl:.088});
- if(!hit)return;if(hit.type==='coil'){if(hit.mine)detonate(hit);emp(hit);return}
+ if(!hit)return;if(hit.type==='coil'){if(hit.mine)detonate(hit);else emp(hit);return}
  const closeCore=hit.type==='warden'&&isOpen(hit)&&s.z<=.79;
  applyShot(hit,b,closeCore);
 
@@ -130,11 +130,12 @@ function destroy(e){
 function emp(e){
  if(e.gone)return;e.gone=true;sfx('blast');s.shake=.32;s.blasts.push({x:e.x,z:e.z,age:0});const p=project(e.x,e.z);particles({x:p[0],y:p[1]-12},'#7efbe2',30,160);
  for(const a of s.actors){if(a.gone||a===e)continue;
- if(((a.x-e.x)/.79)**2+((a.z-e.z)/.24)**2>1)continue;
- if(a.type==='coil'){if(a.mine&&!armed(a))continue;if(a.mine)detonate(a);emp(a);continue}if(!enemies[a.type])continue;
+ // A successful counter also stops the hound mid-leap.
+ if(!(e.mine&&a.type==='hound')&&((a.x-e.x)/.79)**2+((a.z-e.z)/.24)**2>1)continue;
+ if(a.type==='coil'){if(a.mine)detonate(a);else emp(a);continue}if(!enemies[a.type])continue;
  damageTarget(a,5,oval(a))}
 }
-function targetable(e){return !!enemies[e.type]||e.type==='coil'&&armed(e)||e.type==='fuse'||e.type==='node'}
+function targetable(e){return !!enemies[e.type]||e.type==='coil'&&(!e.mine||s.hunt?.phase==='counter')||e.type==='fuse'||e.type==='node'}
 function droneTick(dt){
  if(s.droneUntil<=s.time&&!s.build.bot)return;const slot=s.x>.6?s.x-.34:s.x<-.6?s.x+.34:s.x+.31;s.droneX+=(slot-s.droneX)*(1-Math.exp(-dt*3.4));s.droneShot-=dt;if(s.droneShot>0)return;
  const targets=s.actors.filter(a=>enemies[a.type]&&!a.gone&&a.z>.10&&a.z<s.z);
@@ -282,7 +283,6 @@ function damageTarget(e,n,point){
  s.elite=null;s.hazards.length=0}
  destroy(e)
 }
-function armed(e){return !e.mine||!!s.hunt&&s.time-s.hunt.start>=s.hunt.arm}
 function reflect(e){
  if(s.time<(s.ricochet||0)||e.z>.68)return;
  s.ricochet=s.time+1.6;
@@ -328,7 +328,7 @@ function update(dt){
  for(const blast of s.blasts){blast.age+=dt;blast.z+=ds}s.blasts=s.blasts.filter(b=>b.age<.43);
 
 
- const direction=Number(keys.has('ArrowRight')||keys.has('KeyD'))-Number(keys.has('ArrowLeft')||keys.has('KeyA'));if(direction)s.aim=clamp(s.aim+direction*dt*1.8,-.98,.98);
+ const direction=Number(keys.has('ArrowRight')||keys.has('KeyD'))-Number(keys.has('ArrowLeft')||keys.has('KeyA'));if(direction)s.aim=clamp(s.aim+direction*dt*steerSpeed,-.98,.98);
  const lateral=s.aim-s.x,desired=clamp(lateral*18,-3.9,3.9)*(s.time<s.slowUntil?.50:1);
  s.vx+=clamp(desired-s.vx,-38*dt,38*dt);const dx=s.vx*dt;
  if(Math.abs(dx)>=Math.abs(lateral)&&dx*lateral>=0){s.x=s.aim;s.vx=0}else s.x=clamp(s.x+dx,-.98,.98);
@@ -337,9 +337,9 @@ function update(dt){
  const active=!s.elite&&!s.done&&s.at>s.pauseTill&&!s.fork&&!s.hunt;
  if(active&&s.spawn<=0&&s.time>s.chill){
  const pool=s.depth<6?pools[s.stage]:pools[2+s.stage%4];
- let type=pick(pool);if(!s.depth&&s.at<8)type='walker';
+ let type=pick(pool);if(!s.depth&&s.at<4)type='walker';
  if(s.actors.filter(a=>enemies[a.type]&&!a.gone).length<(s.depth<2?5:8))spawn(type);
- let base=1.08-.075*Math.min(s.depth,5)-.16*s.pressure;
+ let base=.92-.055*Math.min(s.depth,5)-.12*s.pressure;
  if(s.rushUntil>s.time)base*=.74;
  s.spawn=s.convoy?2.54:rand(.8,1.22)*base*(s.hp===1?1.21:1)
  }

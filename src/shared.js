@@ -1,19 +1,9 @@
 // Shared collision geometry, vehicles, projectiles and road obstacles.
-function intersection(a,b,h){
- const x=(a.x-h.x)/h.rx,y=(a.y-h.y)/h.ry,dx=(b.x-a.x)/h.rx,dy=(b.y-a.y)/h.ry;
- const A=dx*dx+dy*dy,B=2*(x*dx+y*dy),C=x*x+y*y-1;
- if(C<=0)return 0;let disc=B*B-4*A*C;if(A<1e-8||disc<0)return Infinity;
- const k=(-B-Math.sqrt(disc))/(2*A);return k>=0&&k<=1?k:Infinity
-}
 function particles(pt,color,num,power){
  for(let i=0;i<num;i++){const ang=rand(0,Math.PI*2),speed=rand(20,power);
  s.sparks.push({x:pt.x,y:pt.y,dx:Math.cos(ang)*speed,dy:Math.sin(ang)*speed-18,ttl:rand(.16,.42),color:i%4?color:'#fff5bd',r:rand(1,2.8)})}
 }
 
-function drawVan(v){const k=worldScale(v.z),p=project(v.x,v.z),w=124,h=148;g.save();g.globalAlpha*=v.exit?clamp((3.5-v.departAge)/.90,0,1):1;
- g.fillStyle='rgba(26,24,17,.34)';g.beginPath();g.ellipse(p[0]+4*k,p[1]-3*k,w*.5*k,8*k,0,0,7);g.fill();const im=art.van;
- if(im.naturalWidth){g.save();g.translate(p[0],p[1]);g.rotate(-.045*v.steer);g.drawImage(im,-w*k/2,-h*k,w*k,h*k);g.restore()}
- if(!v.exit)for(let i=0;i<3;i++)rect(p[0]+(i-1.5)*11*k,p[1]-(h+7)*k,9*k,3*k,v.hit?'#fff5b4':i<v.hull?'#7ce4bc':'#4a4238');g.restore()}
 const rampLength=.049,rampRise=.34,rampWidth=.24;
 function rampFace(e,points,color){poly(points.map(([x,z,h])=>project(e.x+x,e.z-z,h)),color)}
 function paintDepth(e){
@@ -39,13 +29,8 @@ function drawRamp(e){
  for(const side of [-1,1]){const x=side*w;rampFace(e,[[x,0,.005],[x-side*.012,0,.005],[x-side*.012,L,h+.005],[x,L,h+.005]],'#d5ac71')}
 }
 function jumpHeight(){return s.altitude*roadHalf(s.z)/metreWidth}
-function stepHeight(dt,ds){
- s.landing=Math.max(0,s.landing-dt);
- if(s.ride){const u=(s.ride.z-s.z)/rampLength;s.altitude=rampRise*clamp(u,0,1);
- if(Math.abs(s.x-s.ride.x)>rampWidth+.028||u>=1){s.rise=u>=1?2.45+(ds/dt)*rampRise/rampLength:0;s.ride=null;s.airborne=true}}
- else if(s.airborne){s.altitude+=s.rise*dt-4.905*dt*dt;s.rise-=9.81*dt;if(s.altitude<=0){s.altitude=0;s.rise=0;s.airborne=false;s.landing=.13;const p=project(s.x,s.z);particles({x:p[0],y:p[1]},'#bba582',5,35)}}}
 function contact(e,fromZ,fromX,width,depth){
- const a=[fromX-e.x,s.prevZ-fromZ],b=[s.x-e.x,s.z-e.z];let enter=0,leave=1;
+ const a=[fromX-(e.prevX??e.x),s.prevZ-fromZ],b=[s.x-e.x,s.z-e.z];let enter=0,leave=1;
  for(const [i,r] of [[0,width],[1,depth]]){const v=b[i]-a[i];if(Math.abs(v)<1e-8){if(Math.abs(a[i])>r)return false;continue}const lo=(-r-a[i])/v,hi=(r-a[i])/v;enter=Math.max(enter,Math.min(lo,hi));leave=Math.min(leave,Math.max(lo,hi))}
  return enter<=leave}
 function canTake(e,fromZ=e.z,fromX=s.x){return s.altitude<.15&&contact(e,fromZ,fromX,e.type==='battery'?.133:e.type==='medic'?.226:.181,.017)}
@@ -86,22 +71,6 @@ function tickMutant(e,dt){
    e.primed=true;e.volleyAt=e.age;s.hazards.push({kind:e.type==='needle'?'quill':'acid',owner:e,x:s.x,z:s.z-s.pace*(e.type==='needle'?1.04:1.26),age:0,fired:false})
  }
 }
-function drawMissile(h){
- if(h.cancel||h.fired||(!h.launch&&(!h.owner||h.owner.gone)))return;
- const acid=h.kind==='acid',due=acid?1.26:1.04,wind=due*.47;
- const [x,y]=project(h.x,h.z),radius=(acid?.22:.18)*roadHalf(h.z);
- const src=h.launch||localPoint(pose(h.owner),.5,.38);
- g.save();g.fillStyle=acid?'#b4e23a30':'#ffaf6838';g.strokeStyle=acid?'#beec68':'#ffc48c';g.lineWidth=1.6;
- if(!h.launch){
-   g.beginPath();g.ellipse(x,y,radius,9,0,0,Math.PI*2);g.fill();g.stroke();
-   if(!acid){g.setLineDash([4,6]);g.beginPath();g.moveTo(src.x,src.y);g.lineTo(x,y-8);g.stroke()}
- }else{
-   const t=h.ricochet?clamp(h.age/due,0,1):clamp((h.age-wind)/(due-wind),0,1),px=src.x+(x-src.x)*t,py=src.y+(y-src.y)*t-(acid?55:0)*Math.sin(t*Math.PI);
-   if(acid){g.fillStyle='#a2d23e';g.beginPath();g.arc(px,py,4+t*4,0,7);g.fill();rect(px-2,py-3,3,2,'#f6ffba')}
-   else for(const dx of [-5,0,5])poly([[px+dx-2,py-10],[px+dx+2,py-9],[px+dx,py+5]],'#ffe0a6')
- }g.restore()
-}
-
 function drawNode(e){
  const [x,y]=project(e.x,e.z),k=worldScale(e.z),b=pose(e.parent),p=localPoint(b,.5,.36);
  g.save();g.strokeStyle='#c78166';g.lineWidth=2;g.beginPath();g.moveTo(x,y-25*k);g.quadraticCurveTo((x+p.x)/2,y-14*k,p.x,p.y);g.stroke();
@@ -122,7 +91,7 @@ function drillScene(e){
 }
 function drawFissure(h){
  const left=h.x-.245,right=h.x+.245,front=.38+.49*clamp(h.age/1.12,0,1);
- poly([project(left,.38),project(right,.38),project(right,.92),project(left,.92)],'#eb9b5035');
+ strip(h.x,.38,.92,.245,'#eb9b5035');
  for(let i=0;i<8;i++){const z=.38+i*.067,x=h.x+.064*Math.sin(i*9.3),p=project(x,z),k=worldScale(z);if(z>front)continue;
  poly([[p[0]-11*k,p[1]],[p[0]+2*k,p[1]-k*(h.fired?27:13)],[p[0]+8*k,p[1]]],'#6c4a36');poly([[p[0]-11*k,p[1]],[p[0]+2*k,p[1]-k*(h.fired?27:13)],[p[0]-1*k,p[1]]],'#edaf67')}
 }
@@ -143,7 +112,7 @@ function specialHazard(h){
    const mid=railCentre(h),edge=.295,near=maxDepth+.045,far=.40,active=h.age>=1.10;
    for(const [left,right] of [[-1.04,mid-edge],[mid+edge,1.04]]){
      if(right<=left)continue;
-     poly([project(left,far),project(right,far),project(right,near),project(left,near)],active?'#51e8ef52':'#6dcbd126');
+     strip((left+right)/2,far,near,(right-left)/2,active?'#51e8ef52':'#6dcbd126');
      for(const z of [.48,.64,s.z]){const a=project(left,z,.055),b=project(right,z,.055);
        if(active)lightning(...a,...b,Math.floor(h.age*9)+z*4,1.25);
      }

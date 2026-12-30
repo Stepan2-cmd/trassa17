@@ -228,7 +228,7 @@ function exercise() {
   start();s.inv=0;charge(fullCharge-2);graze();
   assert.ok(electrified());
   spawn('runner',0,.35);spawn('walker',.5,.4);
-  fire(0);assert.equal(s.kills,2);assert.equal(s.arcs.length,1);
+  fire(0);assert.equal(s.kills,0);step(10);assert.equal(s.kills,2);assert.equal(s.arcs.length,1);
 
   // Load a checkpoint from the former finite game without rerolling its offers.
   profile.resume={stage:1,km:5,kit:2,hp:4,hearts:4,build:{bot:true,boots:true},
@@ -312,6 +312,158 @@ function exercise() {
   console.log('Endless checks passed');
 }
 
+function mechanics(){
+  home();profile.kit=0; // Isolate projectile tests from the previous checkpoint’s drone.
+  function clear(){
+    start();
+    s.inv=0;s.shield=false;s.spawn=s.box=s.nextRush=99;s.events=[];s.noteUntil=0;
+    s.pace=s.speedGoal=roadPace()
+  }
+  function advance(frames){
+    for(let n=0;n<frames;n++)update(.01)
+  }
+  // On a straight the lane does not drift, even on an incline. At every
+  // joint, including the loop boundary, both position and heading match.
+  for(const segment of course.sections){
+    s.distance=segment.station;
+    for(const ahead of [.05,.35,.80]){
+      const [x]=project(0,restDepth-ahead);
+      assert.ok(Math.abs(x-W/2)<1e-8)
+    }
+    for(const q of [segment.start,segment.end]){
+      const a=roadAxis(q-.00001),b=roadAxis(q+.00001);
+      assert.ok(Math.abs(a.x-b.x)<.00001);
+      assert.ok(Math.abs(a.slope-b.slope)<1e-8);
+      assert.ok(Math.abs((b.x-a.x)/.00002-roadAxis(q).slope)<.000001)
+    }
+  }
+  // Recover the same world location at multiple camera positions while
+  // a fixed road mark travels through the visible part of a bend.
+  for(const mark of [1.95,6.1,10,course.length+.12]){
+    for(const ahead of [2,.84,.34,.05,-.03]){
+      s.distance=mark-ahead;
+      const z=restDepth-ahead,view=roadAxis(s.distance);
+      const x=(project(0,z)[0]-W/2)/roadHalf(z);
+      assert.ok(Math.abs(view.x+view.slope*ahead+x-roadAxis(mark).x)<1e-8)
+    }
+  }
+  // Raster inversion relies on a unique depth at every visible height.
+  clear();
+  for(s.distance=0;s.distance<32;s.distance+=.091){
+    let lastY=horizon;
+    for(let z=-4;z<.99;z+=.025){
+      const [x,y]=project(0,z);
+      assert.ok(y>lastY&&Math.abs(x-W/2)<31);
+      if(y>=335)assert.ok(Math.abs(x-W/2)<3.3);
+      if(y>=465&&y<=H)assert.ok(Math.abs(x-W/2)<.55);
+      assert.ok(Math.abs((y-project(0,z,1)[1])-roadHalf(z)/metreWidth)<1e-8);
+      lastY=y
+    }
+    assert.ok(lastY>H)
+  }
+  // A second finger can jump while the first continues steering and firing.
+  clear();
+  canvas.onpointerdown({pointerId:1,clientX:140,clientY:550,button:0});
+  canvas.onpointerdown({pointerId:2,clientX:205,clientY:550,button:0});
+  canvas.onpointerup({pointerId:2});
+  advance(38);
+  assert.equal(pointer,1);
+  assert.ok(s.airborne&&s.altitude>.64&&s.rounds>=2);
+  const height=s.altitude;
+  pause();assert.equal(s.altitude,height);play();advance(58);
+  assert.ok(!s.airborne&&!s.altitude);
+  requestJump();advance(30);
+  assert.ok(!s.airborne);
+  advance(150);window.onkeydown({code:'ShiftLeft'});advance(30);
+  assert.ok(s.airborne);
+  eventCard('fork');
+  assert.ok(!s.airborne&&!s.rise&&!s.jumpBuffer&&!s.bullets.length);
+  // A manual hop clears a wave but does not confer invulnerability.
+  for(const jump of [false,true]){
+    clear();s.actors.push({type:'shock',x:0,z:.62});
+    if(jump)requestJump();
+    advance(52);
+    assert.equal(s.hp,jump?3:2);
+    assert.equal(s.score,jump?35:0)
+  }
+  clear();eventCard('ramp');
+  s.x=s.aim=s.actors[0].x;
+  advance(310);
+  assert.ok(s.rampJump&&s.airborne&&s.altitude>1.17);
+  assert.equal(s.hp,3);
+  assert.equal(s.charge,2);
+  while(s.altitude>.26&&s.airborne&&s.time<4.2)update(.01);
+  spawn('walker',s.x+.24,s.z-.09);
+  advance(12);
+  assert.ok(!s.airborne&&s.kills===1);
+  // An enemy crossing a fired shot can leave it behind. The player cannot
+  // steer an in-flight shot. Piercing must cross the nearer target first.
+  clear();spawn('runner',0,.23);const moving=s.actors[0];
+  fire(0);moving.x=.74;s.aim=.74;
+  advance(11);assert.equal(s.kills,0);
+  clear();spawn('walker',0,.14);spawn('runner',0,.56);s.build.pierce=true;
+  fire(0);advance(5);assert.equal(s.kills,1);
+  advance(7);assert.equal(s.kills,2);
+  // A missile dies with its owner during the wind-up but survives release.
+  for(const type of ['needle','sac']){
+    clear();spawn(type,0,.24);advance(20);destroy(s.actors[0]);advance(1);
+    assert.equal(s.hazards.length,0);
+    clear();spawn(type,0,.24);advance(70);
+    const h=s.hazards[0];assert.ok(h.launch);
+    destroy(s.actors[0]);advance(1);
+    assert.ok(s.hazards.includes(h));
+    keys.add('Space');advance(12);
+    assert.ok(h.cancel&&!s.hazards.length);
+    advance(61);assert.ok(!s.stains.some(a=>a.danger));
+    assert.equal(s.hp,3)
+  }
+  // Lightning has one impact, including on an armoured enemy. An
+  // airborne hero in the stripe still takes damage.
+  clear();callStorm(0);advance(76);requestJump();
+  spawn('plate',0,.27);const armoured=s.actors[0];
+  addStain({x:0,z:.47},'#bad',true);
+  advance(34);assert.equal(s.hp,3);advance(4);
+  assert.ok(s.airborne&&s.hp===2);
+  assert.equal(armoured.armour,0);assert.equal(armoured.hp,1);
+  assert.ok(!s.stains.some(a=>a.danger));advance(38);
+  assert.equal(armoured.hp,1);assert.equal(s.hp,2);
+  clear();callStorm(0);s.aim=.29;advance(115);
+  assert.ok(s.focusUntil>s.time&&s.hp===3&&s.charge===2);
+  spawn('walker',s.aim,.41);keys.add('Space');advance(10);
+  assert.equal(s.kills,1);
+  // The hound commits before launch. The heavy attack produces a moving wave.
+  for(const dodge of [false,true]){
+    clear();spawn('hound',-.73,.35);const dog=s.actors[0];
+    advance(50);assert.equal(dog.mark,0);
+    if(dodge)s.aim=.74;
+    advance(61);assert.ok(dog.lift>.6);assert.equal(dog.mark,0);
+    advance(38);assert.ok(dog.landed);assert.equal(s.hp,dodge?3:2)
+  }
+  clear();spawn('brute',.3,.24);advance(67);
+  assert.ok(s.actors.some(e=>e.type==='shock'));advance(90);assert.equal(s.hp,2);
+  // The precision bonus expires and cannot stack across a fan.
+  for(const wait of [0,.4]){
+    clear();spawnElite('choir');const boss=s.elite;
+    boss.cycle=1.8;boss.pattern=1;trackCore(boss);s.x=s.aim=boss.x;
+    s.time+=wait;
+    const shot={round:1,depth:s.z,precise:true};
+    applyShot(boss,hurtbox(boss),false,shot);
+    applyShot(boss,hurtbox(boss),false,shot);
+    assert.equal(boss.maxHp-boss.hp,wait?2:4)
+  }
+  // Following the van charges exactly one ram. A second hit costs hull.
+  clear();beginConvoy();const v=s.convoy;
+  v.next=99;
+  for(let n=0;n<400;n++){s.aim=v.x;update(.01)}
+  assert.ok(v.ram&&v.tracks.length<=20&&v.z<s.z);
+  for(const hull of [3,2]){
+    spawn('runner',v.x,v.z-.04);s.actors.at(-1).pursuit=v;advance(1);
+    assert.equal(v.hull,hull);assert.equal(v.ram,false)
+  }
+  assert.equal(s.kills,1);
+  console.log('Road, movement, ballistics, weather, enemies and escort passed')
+}
+
 function steer() {
   const boss = s.elite;
   const live = s.actors.filter(a => !a.gone);
@@ -350,5 +502,5 @@ function steer() {
   s.aim=clamp(x,-.98,.98);
 }
 
-runInNewContext(code+'\n'+steer.toString()+'\n('+exercise.toString()+')()',scope,
+runInNewContext(code+'\n'+steer.toString()+'\n('+exercise.toString()+')();\n('+mechanics.toString()+')()',scope,
   {filename:'endless-simulation.js'});

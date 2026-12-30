@@ -7,12 +7,18 @@
   <link rel="stylesheet" href="styles/game.css">
   <script defer src="src/assets.js"></script>
   <script defer src="src/shared.js"></script>
+  <script defer src="src/terrain.js"></script>
   <script defer src="src/render.js"></script>
   <script defer src="src/route.js"></script>
   <script defer src="src/effects.js"></script>
+  <script defer src="src/storm.js"></script>
   <script defer src="src/ui.js"></script>
   <script defer src="src/arcade.js"></script>
   <script defer src="src/menu.js"></script>
+  <script defer src="src/movement.js"></script>
+  <script defer src="src/combat.js"></script>
+  <script defer src="src/enemies.js"></script>
+  <script defer src="src/convoy.js"></script>
   <script defer src="src/game.js"></script>
 </head>
 <body>
@@ -26,6 +32,7 @@
     <div class="notice" hidden></div>
     <section class="panel" aria-label="Трасса 17"></section>
     <div id="track" hidden><i></i></div>
+    <button id="jump" aria-label="Прыжок (Shift)" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" pathLength="100"/><path d="M14 24 24 14 34 24 M16 32 24 24 32 32"/></svg></button>
     <button id="sound" aria-label="Звук"></button>
     <button id="manual" aria-label="Памятка">?</button>
     <section id="book" hidden></section>

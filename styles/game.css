@@ -29,3 +29,7 @@ button:focus-visible{outline:3px solid #65ecff;outline-offset:1px}
 #book *{touch-action:pan-y}#book{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}#book h2{color:#ffcb73;margin:1cqw 0;font-size:6.5cqw}#book h3{margin:4cqw 0 1cqw;color:#ffca76;font-size:4cqw}#book p{margin:1cqw 0 2cqw}#book button{display:block;margin:4cqw auto;width:90%;touch-action:manipulation}
 #book #close{position:sticky;bottom:0;background:#ffc56c;color:#14251e}
 #book .simple:disabled{opacity:.55}
+#jump{position:absolute;bottom:2.5%;right:4%;width:13cqw;height:13cqw;padding:0;border:1px solid #e8c68a66;border-radius:50%;background:#10201bd6;color:#ffdc91;touch-action:none}
+#jump svg{display:block;fill:none;stroke:currentColor;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
+#jump circle{transform:rotate(-90deg);transform-origin:center;stroke-width:2;stroke-dasharray:var(--ready,100) 100}
+#jump[aria-disabled=true]{color:#fff3dc88}

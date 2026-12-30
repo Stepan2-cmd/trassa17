@@ -16,6 +16,15 @@ function tone(hz,end,len,vol,kind='sine',delay=0){
 }
 function sfx(id){
  if(!ac||!profile.audio)return;
+ if(id==='engine'){tone(56,123,.56,.15,'sawtooth');tone(350,840,.54,.35,'noise');tone(85,52,.78,.27,'triangle',.24)}
+ if(id==='dent'){tone(314,51,.29,.26,'square');tone(3300,132,.34,.26,'noise')}
+ if(id==='static'){tone(490,2950,.56,.14,'noise');tone(160,1050,.91,.063,'triangle')}
+ if(id==='thunder'){tone(5700,270,.27,.68,'noise');tone(145,26,.68,.53);tone(730,65,.58,.48,'noise',.085);tone(130,40,.43,.27,'noise',.39)}
+ if(id==='spit')tone(1650,285,.27,.23,'noise');
+ if(id==='lift'){tone(430,1900,.24,.21,'noise');tone(110,225,.12,.14)}
+ if(id==='land'){tone(130,43,.23,.33);tone(820,120,.19,.28,'noise')}
+ if(id==='parry'){tone(720,1830,.18,.23,'triangle');tone(2000,530,.135,.28,'noise')}
+ if(id==='lunge'){tone(480,53,.38,.28,'sawtooth');tone(2900,390,.26,.29,'noise')}
  if(id==='shot'){tone(2700,230,.087,.23,'noise');tone(160,47,.076,.18)}
  if(id==='kill')tone(450,90,.105,.15,'triangle');
  if(id==='heal'||id==='pick'){tone(440,440,.17,.22);tone(660,660,.29,.19,'sine',.075)}
@@ -60,10 +69,6 @@ function tell(e){
  for(let i=0;i<3;i++){let p=((e.age-e.howlAt)*2+i/3)%1;ovalLine(x,y,6+22*p,4+10*p,'rgba(255,201,87,'+(1-p)+')',2)}
  }
  if(e.type==='plate'&&!plateOpen(e)){ovalLine(x,y+3,b.w*.46,b.h*.26,'#84eafa',1.8,'#43dad837')}
- if(e.type==='hound'&&e.leap!=null&&e.leap<1){
- let [tx,ty]=project(e.mark,s.z);ovalLine(tx,ty,24,7,e.leap<.46?'#ffd67d':'#ff774a',1.7);
- g.save();g.setLineDash([4,6]);g.strokeStyle='#ffcb74b0';g.beginPath();g.moveTo(x,b.cy);g.lineTo(tx,ty);g.stroke();g.restore()
- }
  if(e.type==='boss'){
    let p=localPoint(b,.5,.52);
    if(e.open){ovalLine(p.x,p.y,12+2*Math.sin(s.time*16),11,'#ffe97b',2,'#ffd3538c')}
@@ -72,6 +77,8 @@ function tell(e){
 }
 function roadFx(){
  for(const e of s.actors){
+ if(e.type==='van')drawTracks(e);
+ drawAttackCue(e);
  if(e.type==='gate'&&!e.passed){let [x,y]=project(e.gap*.68,e.z);poly([[x-10,y+6],[x,y-4],[x+10,y+6],[x,y+1]],'#9bf8c3')}
  if(e.mine&&!e.gone){
    const {x,y}=hurtbox(e),r=17+2*Math.sin(s.time*8);

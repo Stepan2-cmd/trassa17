@@ -33,16 +33,18 @@ function sector(depth){
  s.pressure=Math.min(1,depth/12);
  if(!i){s.scars=0;s.order=bossOrder(depth===0)}
  s.route={weather:depth?pick(['sun','night','rain'].filter(w=>w!==s.route.weather)):'sun'};
- s.trophyAt=0;s.ally=null;s.extraMine=false;s.arcs=[];s.streak=0;s.lastKill=-10;s.shot=0;
+ s.trophyAt=0;s.ally=null;s.extraMine=false;s.arcs=[];s.bullets=[];s.focusUntil=0;s.streak=0;s.lastKill=-10;s.shot=0;
  s.events=[];s.fork=null;s.hunt=null;s.branch='';s.radio=null;s.elite=null;s.convoy=null;s.done=0;s.bossAt=0;s.chill=0;
- s.adrenaline=0;s.mercy=false;s.rushUntil=0;s.nextRush=rand(4,6);s.speedGoal=roadPace();s.spawn=.8;s.box=5;s.actors=[];s.hazards=[];s.stains=[];s.aid=[];s.ride=null;s.airborne=false;s.altitude=0;s.falls=[];s.noteUntil=0;s.mod='';s.droneUntil=0;s.inv=.68;
+ s.adrenaline=0;s.mercy=false;s.rushUntil=0;s.nextRush=rand(4,6);s.speedGoal=roadPace();s.spawn=.8;s.box=5;s.actors=[];s.hazards=[];s.stains=[];s.aid=[];clearFlight();s.jumpReady=0;s.falls=[];s.noteUntil=0;s.mod='';s.droneUntil=0;s.inv=.68;
  if(s.build.shell||s.kit===0&&depth%2===0)s.shield=true;
  setSky(stages[i][1]);
  const end=stages[i][3];
  const deck=shuffle(['ramp','pack','chain','rock','howl',...(depth?['relay','bloom','storm']:[]),...(depth>1?['armour','rush']:[])]);
  const event=(t,n)=>s.events.push([t,n]);
  const fork=depth?rand(15,19):17,chase=end-rand(17.5,20.5);
- event(depth?3.5:4.3,deck.pop());
+ // The first jump is a low-risk way to learn the ramp before the fork.
+ if(!depth)deck.splice(deck.indexOf('ramp'),1);
+ event(depth?3.5:4.3,depth?deck.pop():'ramp');
  event(fork-7,deck.pop());
  event(fork,'fork');
  if(depth)event(chase-7.5,deck.pop());
@@ -60,7 +62,7 @@ function sector(depth){
  if(!depth)hint('move',typeof matchMedia!=='undefined'&&matchMedia('(pointer:fine)').matches?'Стрелки для движения · Пробел для огня':'Держи палец на дороге и веди вбок',2.4);
  nextBeat=0
 }
-function breakRoad(){s.hazards.length=0;s.actors=s.actors.filter(a=>a.type==='van'&&a.exit);s.stains.length=0;s.radio=null;s.ride=null;s.airborne=false;s.altitude=0}
+function breakRoad(){s.bullets=[];s.focusUntil=0;s.hazards.length=0;s.actors=s.actors.filter(a=>a.type==='van'&&a.exit);s.stains.length=0;s.radio=null;clearFlight()}
 function eventCard(kind){
  const d=pick([-1,1]),add=(type,x,z=.12)=>s.actors.push({type,x,z}),stop=n=>s.pauseTill=Math.max(s.pauseTill,s.at+n);
  switch(kind){
@@ -78,7 +80,7 @@ function eventCard(kind){
  else if(k==='relay'){s.droneUntil=s.time+15;s.droneShot=0;s.droneX=s.x;eventCard('relay')}
  else if(k==='bog'){s.extraMine=true;spawn('sac',d*.57,.13);spawn('needle',-d*.63)}
  break}
- case 'ramp':add('ramp',d*.66,.32);s.actors.push({type:'gate',x:0,z:.32-rampLength-.046,gap:-d});stop(1.7);break;
+ case 'ramp':hint('jump','Забеги на трамплин или прыгни сам',2.2);add('ramp',d*.66,.32);s.actors.push({type:'gate',x:0,z:.32-rampLength-.046,gap:-d});stop(1.7);break;
  case 'rock':if(!s.hazards.length)rockfall();break;
  case 'storm':if(!s.hazards.length)callStorm(s.x);break;
  case 'chain':add('coil',d*.32,.36);for(const off of [-.38,-.19,.18,.38])spawn('walker',d*.32+off,rand(.24,.36));stop(2);break;

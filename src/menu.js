@@ -111,7 +111,7 @@ function introPoster(){
  }else{
    trigger(566,66,'В ПУТЬ');
    const keyboard=window.matchMedia?.('(pointer:fine)').matches;
-   label(keyboard?'Стрелки или WASD для движения  ·  Пробел для огня':'Держи палец для огня и веди в сторону',200,665,14,'#c4cec0')
+   label(keyboard?'WASD или стрелки  ·  Огонь — пробел  ·  Прыжок — Shift':'Веди пальцем  ·  Коснись вторым для прыжка',200,665,14,'#c4cec0')
  }
 }
 function supplyTicket(key,i){

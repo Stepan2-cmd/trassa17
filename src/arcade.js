@@ -15,6 +15,8 @@ function graze(){
  // Boss patterns repeat until the player attacks. Limit points for stalling.
  if(s.elite&&++s.elite.grazes>3)return;
  s.lastGraze=s.time;
+ s.focusUntil=s.time+1.35;
+ feedback('УКЛОНЕНИЕ  +45');
  charge(2);gain(45);
  tone(440,660,.1,.11)
 }
@@ -43,7 +45,7 @@ function useTrophy(){
  if(!trophyActive()||s.time<s.trophyAt)return;
  const kind=s.trophy;
  if(kind==='choir'){
-   fire(-.48,true);fire(.48,true);s.trophyAt=s.time+.42;return
+   fire(-.48);fire(.48);s.trophyAt=s.time+.42;return
  }
  const targets=s.actors.filter(e=>enemies[e.type]&&!e.gone&&e.z<s.z&&e.z>-.12);
  if(!targets.length)return;

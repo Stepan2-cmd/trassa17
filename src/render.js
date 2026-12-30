@@ -3,7 +3,15 @@ function poly(p,c){g.fillStyle=c;g.beginPath();p.forEach(([x,y],i)=>i?g.lineTo(x
 function road(t){
  const key=region(s.chapter).sky,fade=clamp(s.local/1.35,0,1);rect(0,0,W,H,'#665d4b');
  const vp={land:.81,bridge:.81,depot:.81,marsh:.753,station:.864,haven:.759};
- function layer(k,a){const im=art[k];if(im.naturalWidth){g.globalAlpha=a;g.drawImage(im,0,0,W,horizon/vp[k]);g.globalAlpha=1}}
+ // The distant skyline pans with the camera, including both layers
+ // during a transition. Overscan keeps the corners filled on turns.
+ const pan=-lens*roadView().slope,zoom=1.11;
+ function layer(k,a){
+   const im=art[k];if(!im.naturalWidth)return;
+   g.globalAlpha=a;
+   g.drawImage(im,pan+W*(1-zoom)/2,horizon*(1-zoom),W*zoom,horizon*zoom/vp[k]);
+   g.globalAlpha=1
+ }
  if(fade<1)layer(s.prevSky,1);layer(key,fade);
  if(s.chapter===5&&s.local<3.6){
  const edge=(W+160)*clamp((s.local-.45)/2.9,0,1)-80;
@@ -12,10 +20,15 @@ function road(t){
  g.save();g.globalAlpha=fade;rect(0,0,W,horizon+2,night);g.restore()
  }
  drawGround();
+ drawPavementWear();
  drawShoulders();
- // Follow the painted centre line to its vanishing point, then resolve into moving dashes.
- const wash=g.createLinearGradient(0,horizon-1,0,horizon+42);wash.addColorStop(0,'rgba(215,183,117,.66)');wash.addColorStop(.58,'rgba(200,171,109,.42)');wash.addColorStop(1,'rgba(200,171,109,0)');
- poly([[199.84,horizon-1],[200.16,horizon-1],[200.65,horizon+42],[199.35,horizon+42]],wash);
+ const mist={land:'#e0bd88',bridge:'#b26a59',depot:'#8bbeb2',marsh:'#a3ab86',station:'#b7a59a',haven:'#d29674'};
+ function fog(k,opacity){
+   const color=mist[k],haze=g.createLinearGradient(0,horizon-6,0,horizon+66);
+   haze.addColorStop(0,color+'00');haze.addColorStop(.24,color+'8a');haze.addColorStop(1,color+'00');
+   g.globalAlpha=opacity;rect(0,horizon-6,W,72,haze);g.globalAlpha=1
+ }
+ if(fade<1)fog(s.prevSky,1-fade);fog(key,fade);
  if(s.chapter===1||s.chapter>=4){const shade=g.createLinearGradient(0,horizon,0,H);shade.addColorStop(0,'rgba(28,51,46,0)');shade.addColorStop(.4,s.chapter===1?'rgba(26,75,53,.13)':'rgba(24,30,65,.19)');rect(0,horizon,W,H-horizon,shade)}
 }
 function roadside(){

@@ -322,13 +322,40 @@ function mechanics(){
   function advance(frames){
     for(let n=0;n<frames;n++)update(.01)
   }
+  // On a straight the lane does not drift, even on an incline. At every
+  // joint, including the loop boundary, both position and heading match.
+  for(const segment of course.sections){
+    s.distance=segment.station;
+    for(const ahead of [.05,.35,.80]){
+      const [x]=project(0,restDepth-ahead);
+      assert.ok(Math.abs(x-W/2)<1e-8)
+    }
+    for(const q of [segment.start,segment.end]){
+      const a=roadAxis(q-.00001),b=roadAxis(q+.00001);
+      assert.ok(Math.abs(a.x-b.x)<.00001);
+      assert.ok(Math.abs(a.slope-b.slope)<1e-8);
+      assert.ok(Math.abs((b.x-a.x)/.00002-roadAxis(q).slope)<.000001)
+    }
+  }
+  // Recover the same world location at multiple camera positions while
+  // a fixed road mark travels through the visible part of a bend.
+  for(const mark of [1.95,6.1,10,course.length+.12]){
+    for(const ahead of [2,.84,.34,.05,-.03]){
+      s.distance=mark-ahead;
+      const z=restDepth-ahead,view=roadAxis(s.distance);
+      const x=(project(0,z)[0]-W/2)/roadHalf(z);
+      assert.ok(Math.abs(view.x+view.slope*ahead+x-roadAxis(mark).x)<1e-8)
+    }
+  }
   // Raster inversion relies on a unique depth at every visible height.
   clear();
   for(s.distance=0;s.distance<32;s.distance+=.091){
     let lastY=horizon;
     for(let z=-4;z<.99;z+=.025){
       const [x,y]=project(0,z);
-      assert.ok(y>lastY&&Math.abs(x-200)<pad-1);
+      assert.ok(y>lastY&&Math.abs(x-W/2)<31);
+      if(y>=335)assert.ok(Math.abs(x-W/2)<3.3);
+      if(y>=465&&y<=H)assert.ok(Math.abs(x-W/2)<.55);
       assert.ok(Math.abs((y-project(0,z,1)[1])-roadHalf(z)/metreWidth)<1e-8);
       lastY=y
     }

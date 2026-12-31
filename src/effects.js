@@ -65,6 +65,12 @@ function drawCaption(str,x,y,size,color='#ffebba',align='center'){
 function tell(e){
  if(!enemies[e.type]||e.gone)return;
  let b=pose(e),x=b.cx,y=b.cy-b.h*.66;
+ if(e.pack&&e.z<s.z){
+   const w=clamp(b.w*.68,19,36),left=x-w/2,top=b.cy-b.h-7;
+   rect(left-1,top-1,w+2,5,'#261e19');
+   rect(left,top,w*e.hp/e.maxHp,3,e.hit>0?'#fff5cd':'#ff8454');
+   for(let i=1;i<e.maxHp;i++)rect(left+i*w/e.maxHp-.4,top,.8,3,'#261e19')
+ }
  if(e.type==='siren'&&e.called&&!e.sung){
  for(let i=0;i<3;i++){let p=((e.age-e.howlAt)*2+i/3)%1;ovalLine(x,y,6+22*p,4+10*p,'rgba(255,201,87,'+(1-p)+')',2)}
  }

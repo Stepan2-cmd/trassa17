@@ -1,29 +1,41 @@
 // The poster and its HTML controls share a single 400 × 700 coordinate system.
 const ink='#101e20',paper='#fff0c8',gold='#ffc257',mint='#84e1ce';
 let controls=[],confirmNew=false;
-function chooseSlot(index){
- if(mode!=='choice'||s.pending==null||!s.slots[index])return;
- s.swap=index;
- s.slots.forEach((_,n)=>$('#slot'+n).setAttribute('aria-pressed',String(n===index)));
- const confirm=$('#confirm');
- confirm.disabled=false;
- confirm.setAttribute('aria-label','Снять «'+perks[s.slots[index]][0]+'» и взять «'+perks[s.pending][0]+'»');
+function slotBox(i){
+ return {x:16+i%2*187,y:507+Math.floor(i/2)*55,w:181,h:49}
+}
+// Keep the tap targets and keyboard focus in place while picking a trade.
+function markReward(key){
+ s.pending=key;
+ $('.panel').setAttribute('aria-label',rewardSummary());
+ s.offers.forEach((offer,i)=>{
+   if(!instant(offer))$('#perk'+i).setAttribute('aria-pressed',String(offer===key))
+ });
+ s.slots.forEach((old,i)=>{
+   const el=$('#slot'+i);
+   el.disabled=key==null;
+   el.setAttribute('aria-label',key==null?perkText(old,true):
+     'Заменить «'+perks[old][0]+'» на «'+perks[key][0]+'» и продолжить заезд. Потеряешь эффект. '+gearHints[old])
+ });
  drawMenu()
 }
 function rewardType(key){
  return instant(key)?'Разово':s.slots.length===capacity?'Обмен':'В рюкзак'
 }
-function equippedEffect(key){
- // Acquisition bonuses have already been spent by the time we show the backpack.
- if(key==='heart')return 'Максимум здоровья выше|на одно сердце.';
- if(key==='cells')return 'Бонусы оружия длятся 13 с.|Без усиления — 8 с.';
- return perks[key][1]
-}
+// Show the ongoing effect, not the one-off bonus from picking up the item.
+const gearHints={
+ pierce:'Пробивает цель',crit:'Двойной урон раз в 4 залпа',
+ turbo:'Пауза короче на 18%',splash:'Взрыв при убийстве',
+ chain:'Ток раз в 6 залпов',spark:'Веер раз в 3 залпа',
+ bot:'Дрон стреляет сам',boots:'Защита после удара',
+ heart:'+1 к запасу здоровья',shell:'Щит на каждом посту',
+ cells:'Бонусы оружия на 13 с',focus:'Урон по боссу вблизи'
+};
 function perkText(key,equipped=false){
- return perks[key][0]+'. '+(equipped?equippedEffect(key):perks[key][1]).replace('|',' ')
+ return perks[key][0]+'. '+(equipped?gearHints[key]:perks[key][1].replace('|',' '))
 }
 function rewardSummary(){
- if(s.pending!=null)return 'Новое усиление. '+perkText(s.pending)+'. Выбери, что снять, и подтверди обмен.';
+ if(s.pending!=null)return 'Выбрано «'+perks[s.pending][0]+'». Нажми на усиление в рюкзаке для замены и продолжения заезда.';
  return s.km+' км. До развилки получено «'+trophies[s.trophy]+'». Выбери одну награду. '+
    'В рюкзаке '+s.slots.length+' из '+capacity+'. '+s.slots.map(k=>perks[k][0]).join(', ')+
    '. Все усиления действуют вместе. Способность героя не занимает место.'
@@ -44,14 +56,14 @@ function configureMenu(){
      })
    }else add('action',16,566,368,66,'В путь',start)
  }else if(mode==='choice'){
-   if(s.pending!=null){
-     s.slots.forEach((key,i)=>add('slot'+i,16,232+i*78,368,71,'Снять '+perkText(key,true),()=>chooseSlot(i),false));
-     add('confirm',16,560,368,59,'Подтвердить обмен',confirmSwap);
-     add('back',65,636,270,50,'Назад к наградам',cancelSwap)
-   }else{
-     s.offers.forEach((key,i)=>add('perk'+i,16,214+i*93,368,84,rewardType(key)+'. '+perkText(key),()=>choose(i)));
-     add('home',90,638,220,52,'В меню',home)
-   }
+   const full=s.slots.length===capacity;
+   s.offers.forEach((key,i)=>add('perk'+i,16,207+i*88,368,81,rewardType(key)+'. '+perkText(key),()=>choose(i),
+     full&&!instant(key)?false:undefined));
+   if(full)s.slots.forEach((key,i)=>{
+     const {x,y,w,h}=slotBox(i);
+     add('slot'+i,x,y,w,h,perkText(key,true),()=>chooseSlot(i))
+   });
+   add('home',90,642,220,52,'В меню',home)
  }else{
    add('action',16,510,368,66,mode==='paused'?'Продолжить':'Ещё заезд',play);
    add('home',80,586,240,54,'В меню',home)
@@ -62,7 +74,7 @@ function configureMenu(){
  $('.panel').innerHTML=controls.map(c=>'<button id="'+c.id+'" style="left:'+c.x/4+'%;top:'+c.y/7+'%;width:'+c.w/4+'%;height:'+c.h/7+'%"></button>').join('');
  for(const c of controls){
    const el=$('#'+c.id);
-   if(c.id==='confirm')el.disabled=true;
+   if(c.id.startsWith('slot'))el.disabled=true;
    el.onclick=c.click;el.setAttribute('aria-label',c.label);
    if(c.pressed!==undefined)el.setAttribute('aria-pressed',String(c.pressed))
  }
@@ -134,21 +146,24 @@ function introPoster(){
 }
 function supplyTicket(key,{x,y,w,h},tag){
  const [name,desc,icon]=perks[key];
- const color=instant(key)?'#a6e38b':tag==='Обмен'?'#ffad7e':gold;
- cutCard(x,y+4,w,h,'#060f12',10);cutCard(x,y,w,h,paper,10);
+ const selected=s.pending===key;
+ const color=selected?gold:instant(key)?'#a6e38b':tag==='Обмен'?'#ffad7e':gold;
+ cutCard(x,y+4,w,h,'#060f12',10);cutCard(x,y,w,h,selected?'#ffda88':paper,10);
  cutCard(x,y,78,h,color,10);
  g.save();g.translate(x+39,y+31);
  for(let n=0;n<16;n++){g.rotate(Math.PI/8);poly([[0,0],[-3,30],[3,30]],'#ffffff46')}
  g.beginPath();g.arc(0,0,22,0,Math.PI*2);g.fillStyle=ink;g.fill();g.restore();
  emblem(icon,x+39,y+31,28,color);
- label(tag.toUpperCase(),x+39,y+68,12,ink,'center',70,900);
+ label(selected?'ВЫБРАНО':tag.toUpperCase(),x+39,y+68,12,ink,'center',70,900);
  for(let j=7;j<h;j+=8)rect(x+83,y+j,1,4,'#b7a785');
  label(name,x+96,y+20,19,ink,'left',244);
  lines(desc,x+96,y+44,15,'#2b3935',244);
- if(tag!=='Новое')emblem('fast',x+w-18,y+42,19,ink)
+ if(selected){
+   const cx=x+w-18,cy=y+41;
+   poly([[cx-9,cy],[cx-6,cy-3],[cx-2,cy+1],[cx+6,cy-7],[cx+9,cy-4],[cx-2,cy+7]],ink)
+ }else emblem('fast',x+w-18,y+42,19,ink)
 }
 function stopPoster(){
- if(s.pending!=null){swapPoster();return}
  posterImage(stages[s.stage][1],0,-26,400,200);
  posterImage(s.trophy,235,6,144,153);
  const shade=g.createLinearGradient(0,0,310,0);
@@ -159,48 +174,28 @@ function stopPoster(){
  cutCard(16,117,368,30,'#173937',5);
  label('От босса до развилки',26,133,14,mint,'left',166);
  label('+ '+trophies[s.trophy],374,133,15,paper,'right',173);
- label('ВЫБЕРИ 1 НАГРАДУ',16,170,22,gold,'left',270,900);
- label(s.hp+' / '+s.hearts+' ♥',381,170,17,'#ffb299','right');
- const full=s.slots.length===capacity;
- label(full?'Обменяй усиление или возьми разовый бонус.':'Усиления действуют до замены или конца заезда.',17,195,14,paper,'left',366,600);
+ const full=s.slots.length===capacity,trading=s.pending!=null;
+ label(trading?'ЧТО ЗАМЕНИТЬ?':'ВЫБЕРИ 1 НАГРАДУ',16,167,22,gold,'left',270,900);
+ label(s.hp+' / '+s.hearts+' ♥',381,167,17,'#ffb299','right');
+ const tip=trading?'Нажми на предмет в рюкзаке. Заезд продолжится.':
+   full?'Выбери усиление для обмена или разовый бонус.':'Усиления действуют до замены или конца заезда.';
+ label(tip,17,191,14,paper,'left',366,600);
  s.offers.forEach((key,i)=>supplyTicket(key,controls[i],rewardType(key)));
- label('РЮКЗАК   '+s.slots.length+' / '+capacity,17,508,15,mint,'left');
- label('Все усиления работают вместе',382,508,13,'#c4cec0','right',216);
+ label('РЮКЗАК   '+s.slots.length+' / '+capacity,17,487,15,trading?gold:mint,'left');
+ label(trading?'Остальные три сохранятся':'Все усиления работают вместе',382,487,13,trading?gold:'#c4cec0','right',216);
  for(let i=0;i<capacity;i++){
-   const key=s.slots[i],x=16+i%2*187,y=525+Math.floor(i/2)*40;
-   cutCard(x,y,181,35,key?'#21413e':'#192e30',5);
-   if(key)emblem(perks[key][2],x+17,y+17,19,mint);
-   else label('+',x+17,y+18,18,'#8ba69f');
-   label(key?perks[key][0]:'Свободно',x+33,y+18,14,key?paper:'#9cb3ac','left',141)
+   const key=s.slots[i],{x,y,w,h}=slotBox(i);
+   const accent=trading?gold:mint;
+   cutCard(x,y,w,h,trading?gold:key?'#21413e':'#192e30',6);
+   if(trading)cutCard(x+2,y+2,w-4,h-4,'#352e22',5);
+   if(key)emblem(perks[key][2],x+18,y+25,20,accent);
+   else label('+',x+18,y+25,18,'#8ba69f');
+   const warn=trading&&key==='heart';
+   label(key?perks[key][0]:'Свободно',x+35,y+(key?16:25),14,key?paper:'#9cb3ac','left',139);
+   if(key)label(warn?'Останется максимум 3 ♥':gearHints[key],x+35,y+34,12,warn?'#ffb299':'#d0dbd2','left',139,600)
  }
- label(kits[s.kit][0]+'  ·  Навык героя не занимает место',200,622,14,'#c4cec0');
- label('В меню',200,663,16,paper)
-}
-function swapPoster(){
- label('ОБМЕН',16,79,22,gold,'left');
- label('Рюкзак полон',383,79,15,mint,'right');
- supplyTicket(s.pending,{x:16,y:100,w:368,h:84},'Новое');
- label('Что снять?',16,210,18,paper,'left');
- label('Остальные три сохранятся',383,210,14,mint,'right',218);
- s.slots.forEach((key,i)=>{
-   const {x,y,w,h}=controls[i],active=s.swap===i,[name,,icon]=perks[key];
-   const color=active?'#ffad7e':'#52635d';
-   cutCard(x,y,w,h,color);
-   cutCard(x+1.5,y+1.5,w-3,h-3,active?'#4b3027':'#213333');
-   emblem(icon,x+25,y+35,26,active?color:mint);
-   label(name,x+49,y+16,16,active?color:paper,'left',270);
-   lines(equippedEffect(key),x+49,y+36,14,'#d9e3d6',275);
-   ovalLine(x+w-24,y+35,10,10,color,2,active?color:ink);
-   if(active)rect(x+w-30,y+34,12,3,ink)
- });
- if(s.swap==null){
-   cutCard(16,560,368,59,'#283e3e');
-   label('Выбери усиление для снятия',200,590,17,'#b0c1ba')
- }else{
-   const old=s.slots[s.swap];
-   trigger(560,59,old==='heart'?'Обменять  ·  до 3 ♥':'Подтвердить обмен')
- }
- label('Назад к наградам',200,661,16,paper)
+ label(trading?'Чтобы отменить, нажми на выбранную карту ещё раз':kits[s.kit][0]+'  ·  Навык героя не занимает место',200,631,14,'#c4cec0');
+ label('В меню',200,669,16,paper)
 }
 function resultPoster(){
  posterImage('cover',0,-121,400,700);fade(65,250);rect(0,315,400,385,ink);

@@ -1,3 +1,38 @@
+// A short, two-rank assault takes the place of scattered spawns. Only
+// these enemies get rush behaviour, never the boss or its summoned hounds.
+function packMember(type,x,z,extraHp){
+ const e=spawn(type,x,z,extraHp);
+ e.pack=true;return e
+}
+function startPack(){
+ const side=s.x>0?-1:1,late=s.depth>=3;
+ const heavy=!s.depth||s.hp===1?'walker':pick(late?['plate','brute','siren']:['brute','siren']);
+ packMember(heavy,clamp(s.x,-.58,.58),.23,late?3:2);
+ // Alternate a close pincer with a delayed leap on the exit side.
+ const leap=s.depth>0&&s.hp>1&&Math.random()<.45;
+ for(const d of [side,-side]){
+   if(leap&&d===side){packMember('hound',d*.92,.29,late?3:2);continue}
+   const runner=packMember('runner',d*.94,d===side?.32:.24,s.hp===1?1:s.depth>=2?3:2);
+   runner.cutoff=d===side?d:0
+ }
+ s.pack={side,heavy,leap,at:s.at+1.12,storm:s.time-s.lastDamage>9&&Math.random()<.4};
+ s.nextRush=s.at+rand(8,10)-s.pressure;
+ s.spawn=2.9;
+ hint('pincer','Бегуны заходят с краёв. Уйди с красных меток',2)
+}
+function reinforcePack(){
+ const {side,heavy,leap,at,storm}=s.pack;
+ if(s.at<at)return;
+ s.pack=null;
+ if(s.time<s.chill||s.hp===1||s.convoy)return;
+ if(leap)packMember('runner',-side*.95,.30,3);
+ else packMember('hound',-side*.78,.18,s.depth>=3?2:1);
+ // The brute already sends a shockwave, so don't pile a storm on top.
+ if(heavy==='brute'||s.depth>=2)packMember('runner',side*.96,.26,2).cutoff=leap?side:0;
+ if(heavy==='brute')return;
+ if(storm&&!s.hazards.length&&!s.airborne)callStorm(s.x);
+ else packMember(s.depth>=2?'sac':'needle',side*.58,.07,1)
+}
 const lockTime=.41,pounceAt=.85,pounceTime=.56;
 function pounce(e,dt){
  if(e.leap==null){e.leap=0;e.mark=s.x;e.markZ=s.z}
@@ -32,7 +67,10 @@ function runnerAim(e,dt){
  if(e.sprint==null){e.sprint=0;e.flank=Math.sign(e.x-s.x)||1}
  e.sprint+=dt;
  if(e.sprint<.32){
-   e.intercept=clamp(s.x+s.vx*.21,-.94,.94);
+   // One runner cuts off a neighbouring escape, the other takes the
+   // player's lane. Both commit to their last visible mark.
+   const lead=e.pack?clamp(s.vx*.21,-.32,.32):s.vx*.21;
+   e.intercept=clamp(s.x+lead+(e.cutoff||0)*.49,-.94,.94);
    return clamp(e.x+.38*e.flank,-.93,.93)
  }
  if(e.sprint<.94)e.z+=.165*dt;
@@ -99,12 +137,12 @@ function moveEnemy(e,dt,ds,wave){
 }
 function drawAttackCue(e){
  const hound=e.leap!=null&&e.leap<pounceAt+pounceTime;
- const runner=e.sprint!=null&&e.sprint<.62;
+ const runner=e.sprint!=null&&(e.pack?e.z<s.z:e.sprint<.62);
  const brute=e.wind!=null&&!e.smashed;
  if(!hound&&!runner&&!brute)return;
  const lane=hound?e.mark:runner?e.intercept:e.impact;
  const depth=hound?e.markZ:s.z;
- const t=hound?e.leap/(pounceAt+pounceTime):runner?e.sprint/.62:e.wind/.62;
+ const t=hound?e.leap/(pounceAt+pounceTime):runner?Math.min(1,e.sprint/.62):e.wind/.62;
  const locked=hound?e.leap>=lockTime:runner?e.sprint>=.32:true;
  const color=locked?'#ff7850':'#ffce70';
  const [x,y]=project(lane,depth),r=(hound?.195:runner?.166:.24)*roadHalf(depth);

@@ -67,7 +67,11 @@ function applyShot(hit,pt,close,shot){
  if(hit.gone&&s.build.splash)s.blasts.push({x:hit.x,z:hit.z,age:0})
 }
 
-function spawn(type,x=rand(-.88,.88),z=-.24){const hp=enemies[type].hp;s.actors.push({type,x,base:x,z,hp,maxHp:hp,hit:0,age:0,armour:type==='plate'?4:0})}
+function spawn(type,x=rand(-.88,.88),z=-.24,extraHp=0){
+ const hp=enemies[type].hp+extraHp;
+ const e={type,x,base:x,z,hp,maxHp:hp,hit:0,age:0,armour:type==='plate'?4:0};
+ s.actors.push(e);return e
+}
 function sendAid(v,boost){
  s.aid.push({x:v.x,z:v.z,age:0,boost});
 }
@@ -243,7 +247,7 @@ function damageTarget(e,n,point){
  }
  if(e.type==='plate'&&!plateOpen(e)){if(!e.droneHit)reflect(e);e.armour=Math.max(0,e.armour-n);e.hit=.12;particles(point,'#ffd991',8,95);if(!e.armour)tone(700,240,.12,.17,'triangle');return}
  if(elite(e)&&!isOpen(e)){if(e.shieldCue<=0)particles(point,'#b7dbea',5,52);e.shieldCue=.14;return}
- e.hp-=n;e.hit=.15;e.side=Math.sign(e.x-s.x)||1;e.stagger=.105;
+ e.hp-=n;e.hit=.15;e.side=Math.sign(e.x-s.x)||1;e.stagger=e.pack ? .035 : .105;
  const goo=['sac','spore','siren'].includes(e.type),metal=e.type==='plate'||e.type==='brute'||e.type==='warden'||e.type==='fuse';
  const color=goo?'#a1dc58':metal?'#ffcd79':'#ab4b34';particles(point,color,e.hp>0?7:15,goo?75:112);
  if(!metal){
@@ -317,9 +321,11 @@ function update(dt){
  if(active&&s.spawn<=0&&s.time>s.chill){
  const pool=s.depth<6?pools[s.stage]:pools[2+s.stage%4];
  let type=pick(pool);if(!s.depth&&s.at<4)type='walker';
- if(s.actors.filter(a=>enemies[a.type]&&!a.gone).length<(s.depth<2?5:8))spawn(type);
- let base=.92-.055*Math.min(s.depth,5)-.12*s.pressure;
- if(s.rushUntil>s.time)base*=.74;
+ if(s.actors.filter(a=>enemies[a.type]&&!a.gone).length<(s.depth<2?5:8)){
+   const tougher=!s.convoy&&(type==='runner'||type==='hound'||s.depth>=2);
+   spawn(type,rand(-.88,.88),-.24,tougher?1:0)
+ }
+ const base=.92-.055*Math.min(s.depth,5)-.12*s.pressure;
  s.spawn=s.convoy?2.54:rand(.8,1.22)*base*(s.hp===1?1.21:1)
  }
  if(active&&!s.convoy&&s.box<=0){

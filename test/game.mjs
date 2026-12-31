@@ -194,9 +194,36 @@ function exercise() {
   s.hearts=s.hp=4;
   s.trophy='choir';
   completeStage();
-  $('#slot2').onclick();
-  const next=s.offers[0];
+  const next=s.offers[0], saved=JSON.stringify(profile.resume);
+  const layout=$('.panel').innerHTML;
+  assert.ok($('#slot2').disabled);
+  chooseSlot(2);
+  assert.equal(mode,'choice');
   $('#perk0').onclick();
+  assert.equal(s.pending,next);
+  assert.equal($('.panel').innerHTML,layout);
+  assert.ok(!$('#slot2').disabled);
+  assert.ok(s.build.heart && !s.build[next]);
+  $('#perk1').onclick();
+  assert.equal(s.pending,s.offers[1]);
+  $('#perk1').onclick();
+  assert.equal(s.pending,null);
+  assert.ok($('#slot2').disabled);
+  assert.equal(s.slots.join(),'spark,turbo,heart,chain');
+  assert.equal(JSON.stringify(profile.resume),saved);
+  window.onkeydown({code:'Digit1'});
+  home();play();
+  assert.ok(s.pending==null);
+  assert.equal(s.offers[0],next);
+  assert.equal(s.slots[2],'heart');
+  window.onkeydown({code:'Digit1'});
+  window.onkeydown({code:'Escape'});
+  assert.equal(s.pending,null);
+  $('#perk0').onclick();
+  $('#slot2').onclick();
+  assert.equal(mode,'play');
+  assert.equal(s.slots[2],next);
+  assert.equal(JSON.stringify(profile.resume),saved);
   assert.ok(!s.build.heart && s.build.bot && s.build[next]);
   assert.equal(s.hearts,3);
   assert.equal(s.hp,3);
@@ -204,7 +231,10 @@ function exercise() {
   home();play();
   assert.equal(s.hearts,4);
   const oldSlots=s.slots.join();
-  choose(2);
+  $('#perk0').onclick();
+  $('#perk2').onclick();
+  assert.equal(mode,'play');
+  assert.equal(s.pending,null);
   assert.equal(s.slots.join(),oldSlots);
   assert.equal(s.mod,'ТУРБО');
   s.hp=2;
@@ -263,6 +293,11 @@ function exercise() {
       assert.equal(s.offers.join(),offers);
       const key=s.offers[1];
       choose(1);
+      if(stops>capacity){
+        assert.equal(mode,'choice');
+        window.onkeydown({code:'Digit1'});
+      }
+      assert.equal(mode,'play');
       assert.equal(s.score,score);
       assert.equal(s.km,km);
       assert.ok(s.hp>0 && health>0);
@@ -441,6 +476,39 @@ function mechanics(){
   }
   clear();spawn('brute',.3,.24);advance(67);
   assert.ok(s.actors.some(e=>e.type==='shock'));advance(90);assert.equal(s.hp,2);
+  // The two flanks telegraph different lanes, commit, then get backup.
+  clear();startPack();
+  const runners=s.actors.filter(e=>e.type==='runner');
+  assert.equal(runners.length,2);
+  assert.ok(runners.every(e=>e.hp>enemies.runner.hp));
+  advance(40);
+  const marks=runners.map(e=>e.intercept);
+  assert.ok(Math.abs(marks[0]-marks[1])>.4);
+  s.aim=-.75;advance(65);
+  assert.deepEqual(runners.map(e=>e.intercept),marks);
+  assert.equal(s.actors.length,3);
+  advance(15);
+  assert.ok(s.actors.some(e=>e.type==='hound'&&e.pack));
+  assert.equal(s.pack,null);
+  render();
+  clear();s.hp=1;startPack();advance(120);
+  assert.equal(s.actors.length,3);
+  assert.equal(s.pack,null);
+  clear();startPack();eventCard('elite');advance(125);
+  assert.equal(s.pack,null);
+  assert.ok(s.actors.every(e=>!e.pack));
+  assert.equal(s.elite.hp,29);
+  // Hold fire throughout the same opening pack. Step out after lock-on,
+  // then reverse for the ranged follow-up. Neither run has a shield.
+  for(const dodge of [false,true]){
+    clear();s.lastDamage=-6;startPack();keys.add('Space');
+    advance(45);
+    if(dodge)keys.add('ArrowLeft');
+    advance(39);keys.delete('ArrowLeft');advance(106);
+    if(dodge)keys.add('ArrowRight');
+    advance(47);keys.delete('ArrowRight');advance(143);
+    assert.equal(s.hp,dodge?3:2)
+  }
   // The precision bonus expires and cannot stack across a fan.
   for(const wait of [0,.4]){
     clear();spawnElite('choir');const boss=s.elite;

@@ -35,7 +35,7 @@ function sector(depth){
  s.route={weather:depth?pick(['sun','night','rain'].filter(w=>w!==s.route.weather)):'sun'};
  s.trophyAt=0;s.ally=null;s.extraMine=false;s.arcs=[];s.bullets=[];s.focusUntil=0;s.streak=0;s.lastKill=-10;s.shot=0;
  s.events=[];s.fork=null;s.hunt=null;s.branch='';s.radio=null;s.elite=null;s.convoy=null;s.done=0;s.bossAt=0;s.chill=0;
- s.adrenaline=0;s.mercy=false;s.rushUntil=0;s.nextRush=rand(4,6);s.speedGoal=roadPace();s.spawn=.8;s.box=5;s.actors=[];s.hazards=[];s.stains=[];s.aid=[];clearFlight();s.jumpReady=0;s.falls=[];s.noteUntil=0;s.mod='';s.droneUntil=0;s.inv=.68;
+ s.adrenaline=0;s.mercy=false;s.pack=null;s.nextRush=rand(6,7);s.speedGoal=roadPace();s.spawn=.8;s.box=5;s.actors=[];s.hazards=[];s.stains=[];s.aid=[];clearFlight();s.jumpReady=0;s.falls=[];s.noteUntil=0;s.mod='';s.droneUntil=0;s.inv=.68;
  if(s.build.shell||s.kit===0&&depth%2===0)s.shield=true;
  setSky(stages[i][1]);
  const end=stages[i][3];
@@ -62,7 +62,7 @@ function sector(depth){
  if(!depth)hint('move',typeof matchMedia!=='undefined'&&matchMedia('(pointer:fine)').matches?'Стрелки для движения · Пробел для огня':'Держи палец на дороге и веди вбок',2.4);
  nextBeat=0
 }
-function breakRoad(){s.bullets=[];s.focusUntil=0;s.hazards.length=0;s.actors=s.actors.filter(a=>a.type==='van'&&a.exit);s.stains.length=0;s.radio=null;clearFlight()}
+function breakRoad(){s.pack=null;s.bullets=[];s.focusUntil=0;s.hazards.length=0;s.actors=s.actors.filter(a=>a.type==='van'&&a.exit);s.stains.length=0;s.radio=null;clearFlight()}
 function eventCard(kind){
  const d=pick([-1,1]),add=(type,x,z=.12)=>s.actors.push({type,x,z}),stop=n=>s.pauseTill=Math.max(s.pauseTill,s.at+n);
  switch(kind){
@@ -189,18 +189,15 @@ function director(dt){
    tickHunt(s.hunt);
    return
  }
- const remaining=s.events[0]?.[0]-s.at;
- const quiet=['elite','fork','chase'].includes(s.events[0]?.[1])&&remaining<3;
- if(quiet)s.pauseTill=Math.max(s.pauseTill,s.at+.2);
- if(s.at>s.nextRush&&s.at>s.pauseTill&&!s.convoy){
-   s.nextRush=s.at+rand(5,8)-s.pressure;
-   if(s.time-s.lastDamage>6&&s.at>4&&remaining>2.4&&!quiet){
-      s.rushUntil=s.time+3.4;
-      let side=s.x>0?-1:1;
-      spawn(pick(s.depth?['hound','runner','spore','needle']:['runner','hound']),side*.8,-.25);
-      if(s.hp>=2)spawn(s.depth>3?'sac':'runner',-side*.64,-.17);
-      if(s.time-s.lastDamage>9&&!s.hazards.length&&!s.actors.some(e=>e.type==='gate'||e.type==='ramp')&&!s.airborne)callStorm(s.x)
-   }
+ const remaining=(s.events[0]?.[0]??Infinity)-s.at;
+ const transition=['elite','fork','chase'].includes(s.events[0]?.[1]);
+ if(transition&&remaining<3)s.pauseTill=Math.max(s.pauseTill,s.at+.2);
+ if(s.pack)reinforcePack();
+ else if(s.at>s.nextRush&&s.at>s.pauseTill&&!s.convoy&&s.time-s.lastDamage>5){
+   // Don't put the second rank across a gate or erase it at a transition.
+   if(remaining>(transition?4.6:3.65)&&!s.hazards.length&&
+      !s.actors.some(e=>['gate','ramp','shock'].includes(e.type)&&e.z<s.z+.04)&&
+      s.actors.filter(e=>enemies[e.type]&&e.z<s.z).length<=5)startPack()
  }
  s.speedGoal=roadPace()
 }
